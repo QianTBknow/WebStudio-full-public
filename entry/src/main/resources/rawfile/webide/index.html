@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<title>垒页台WebPro</title>
+<link rel="stylesheet" href="vendor/codemirror/codemirror.css">
+<link rel="stylesheet" href="vendor/codemirror/dialog.css">
+<link rel="stylesheet" href="vendor/codemirror/show-hint.css">
+<link rel="stylesheet" href="vendor/codemirror/material-darker.css">
+<link rel="stylesheet" href="css/app.css">
+<script src="vendor/codemirror/codemirror.js"></script>
+<script src="vendor/codemirror/xml.js"></script>
+<script src="vendor/codemirror/javascript.js"></script>
+<script src="vendor/codemirror/css.js"></script>
+<script src="vendor/codemirror/htmlmixed.js"></script>
+<script src="vendor/codemirror/closebrackets.js"></script>
+<script src="vendor/codemirror/matchbrackets.js"></script>
+<script src="vendor/codemirror/closetag.js"></script>
+<script src="vendor/codemirror/active-line.js"></script>
+<script src="vendor/codemirror/searchcursor.js"></script>
+<script src="vendor/codemirror/search.js"></script>
+<script src="vendor/codemirror/dialog.js"></script>
+<script src="vendor/codemirror/show-hint.js"></script>
+<script src="vendor/codemirror/html-hint.js"></script>
+<script src="vendor/codemirror/css-hint.js"></script>
+<script src="vendor/codemirror/javascript-hint.js"></script>
+<script src="vendor/codemirror/xml-hint.js"></script>
+<script src="vendor/codemirror/anyword-hint.js"></script>
+<script src="vendor/codemirror/comment.js"></script>
+</head>
+<body data-theme="dark" data-mode="split">
+<div id="app">
+
+  <nav id="menubar" class="menubar">
+    <button class="menu-btn" data-menu="file">文件(F)</button>
+    <button class="menu-btn" data-menu="edit">编辑(E)</button>
+    <button class="menu-btn" data-menu="view">查看(V)</button>
+    <button class="menu-btn" data-menu="insert">插入(I)</button>
+    <button class="menu-btn" data-menu="tools">工具(T)</button>
+    <button class="menu-btn" data-menu="find">查找(D)</button>
+    <button class="menu-btn" data-menu="site">站点(S)</button>
+    <button class="menu-btn" data-menu="window">窗口(W)</button>
+    <button class="menu-btn" data-menu="help">帮助(H)</button>
+    <span class="spacer"></span>
+    <span id="menubar-title" class="menubar-title">标准</span>
+  </nav>
+
+  <header id="topbar">
+    <button id="btn-projects" class="icon-btn" title="项目列表">☰</button>
+    <div id="project-name" class="project-name">未打开项目</div>
+    <span id="save-state" class="save-state"></span>
+    <div class="spacer"></div>
+    <div class="seg" id="mode-switch">
+      <button class="seg-btn" data-mode="code" title="只看代码">代码</button>
+      <button class="seg-btn active" data-mode="split" title="代码 + 预览（拆分视图）">拆分</button>
+      <button class="seg-btn" data-mode="design" title="实时预览">实时视图</button>
+    </div>
+    <button id="btn-files" class="tool-btn" title="文件面板">文件</button>
+    <button id="btn-props" class="tool-btn" title="属性面板">属性</button>
+    <button id="btn-save" class="tool-btn" title="保存 (Ctrl+S)">保存</button>
+    <button id="btn-theme" class="icon-btn" title="切换主题">◐</button>
+  </header>
+
+  <section id="dw-top" class="dw-top">
+    <div class="dw-viewbar">
+      <div class="seg" id="mode-switch-dw">
+        <button class="seg-btn" data-mode="code" title="只看代码">代码</button>
+        <button class="seg-btn active" data-mode="split" title="代码 + 预览">拆分</button>
+        <button class="seg-btn" data-mode="design" title="实时预览">实时视图</button>
+      </div>
+    </div>
+    <div id="insert-panel" class="insert-panel">
+      <div class="insert-tabs">
+        <button class="insert-tab active" data-insert-tab="html">HTML</button>
+        <button class="insert-tab" data-insert-tab="form">表单</button>
+        <button class="insert-tab" data-insert-tab="template">模板</button>
+        <button class="insert-tab" data-insert-tab="bootstrap">Bootstrap 组件</button>
+        <button class="insert-tab" data-insert-tab="jqm">jQuery Mobile</button>
+        <button class="insert-tab" data-insert-tab="jqueryui">jQuery UI</button>
+        <button class="insert-tab" data-insert-tab="fav">收藏夹</button>
+      </div>
+      <div class="insert-row">
+        <div id="doctoolbar" class="doctoolbar">
+          <button id="dw-btn-projects" class="dt-btn" title="项目列表 Projects"><span class="dt-ico">☰</span><span class="dt-label">项目</span><span class="dt-en">Projects</span></button>
+          <button id="dw-btn-new" class="dt-btn" title="新建 HTML 页面 New"><span class="dt-ico">＋</span><span class="dt-label">新建</span><span class="dt-en">New</span></button>
+          <button id="dw-btn-open" class="dt-btn" title="从手机文件打开 Open"><span class="dt-ico">📂</span><span class="dt-label">打开</span><span class="dt-en">Open</span></button>
+          <button id="dw-btn-save" class="dt-btn" title="保存 Save"><span class="dt-ico">💾</span><span class="dt-label">保存</span><span class="dt-en">Save</span></button>
+          <span class="dt-sep"></span>
+          <button id="dw-btn-undo" class="dt-btn" title="撤销 Undo"><span class="dt-ico">↶</span><span class="dt-label">撤销</span><span class="dt-en">Undo</span></button>
+          <button id="dw-btn-redo" class="dt-btn" title="重做 Redo"><span class="dt-ico">↷</span><span class="dt-label">重做</span><span class="dt-en">Redo</span></button>
+          <span class="dt-sep"></span>
+          <button id="dw-btn-cut" class="dt-btn" title="剪切 Cut"><span class="dt-ico">✂</span><span class="dt-label">剪切</span><span class="dt-en">Cut</span></button>
+          <button id="dw-btn-copy" class="dt-btn" title="复制 Copy"><span class="dt-ico">⧉</span><span class="dt-label">复制</span><span class="dt-en">Copy</span></button>
+          <button id="dw-btn-paste" class="dt-btn" title="粘贴 Paste"><span class="dt-ico">📋</span><span class="dt-label">粘贴</span><span class="dt-en">Paste</span></button>
+          <span class="dt-sep"></span>
+          <button id="dw-btn-find" class="dt-btn" title="查找 Find"><span class="dt-ico">🔍</span><span class="dt-label">查找</span><span class="dt-en">Find</span></button>
+          <button id="dw-btn-replace" class="dt-btn" title="替换 Replace"><span class="dt-ico">⇄</span><span class="dt-label">替换</span><span class="dt-en">Replace</span></button>
+          <span class="dt-sep"></span>
+          <button id="dw-btn-theme" class="dt-btn" title="切换主题 Theme"><span class="dt-ico">◐</span><span class="dt-label">主题</span><span class="dt-en">Theme</span></button>
+          <button id="dw-btn-console" class="dt-btn" title="控制台 Console"><span class="dt-ico">〉</span><span class="dt-label">控制台</span><span class="dt-en">Console</span></button>
+        </div>
+        <div id="insert-body" class="insert-body"></div>
+      </div>
+    </div>
+  </section>
+
+  <main id="main">
+    <div id="land-left" class="land-left"></div>
+
+    <aside id="left-rail" class="left-rail">
+      <button class="rail-btn" data-rail="files" title="文件 Files"><span class="rail-ico">▤</span><span class="rail-label">文件</span><span class="rail-en">Files</span></button>
+      <button class="rail-btn" data-rail="css" title="CSS 设计器 CSS Designer"><span class="rail-ico">CSS</span><span class="rail-label">设计器</span><span class="rail-en">Designer</span></button>
+      <button class="rail-btn" data-rail="dom" title="DOM 树 DOM Tree"><span class="rail-ico">≣</span><span class="rail-label">DOM</span><span class="rail-en">Tree</span></button>
+      <button class="rail-btn" data-rail="snippets" title="代码片段 Snippets"><span class="rail-ico">✂</span><span class="rail-label">片段</span><span class="rail-en">Snippets</span></button>
+      <button class="rail-btn" data-rail="comment" title="应用注释 Apply Comment"><span class="rail-ico">＋</span><span class="rail-label">应用注释</span><span class="rail-en">Comment</span></button>
+      <button class="rail-btn" data-rail="uncomment" title="删除注释 Remove Comment"><span class="rail-ico">－</span><span class="rail-label">删除注释</span><span class="rail-en">Uncomment</span></button>
+      <button class="rail-btn" data-rail="console" title="控制台 Console"><span class="rail-ico">〉</span><span class="rail-label">控制台</span><span class="rail-en">Console</span></button>
+      <button class="rail-btn" data-rail="floatkb" title="悬浮键盘 Floating Keyboard"><span class="rail-ico">⌨</span><span class="rail-label">键盘</span><span class="rail-en">Keyboard</span></button>
+      <button class="rail-btn" data-rail="theme" title="切换主题 Theme"><span class="rail-ico">◐</span><span class="rail-label">主题</span><span class="rail-en">Theme</span></button>
+    </aside>
+
+    <div id="center">
+      <section id="editor-pane">
+        <div id="tabs" class="tabs"></div>
+        <div id="editor-wrap">
+          <div id="editor-host"></div>
+        </div>
+        <div id="statusbar">
+          <span id="status-file">-</span>
+          <span id="status-cursor">第 1 行</span>
+          <span id="status-size"></span>
+          <span id="status-save" class="muted"></span>
+          <span class="spacer"></span>
+          <button id="btn-float-kb" class="status-btn" title="打开/关闭悬浮键盘">⌨ 悬浮</button>
+          <span id="status-device"></span>
+        </div>
+      </section>
+
+      <section id="preview-wrap">
+        <div id="preview-toolbar">
+          <select id="device-select" class="select">
+            <option value="phone">手机 390</option>
+            <option value="tablet">平板 1024</option>
+            <option value="desktop">2in1 1440</option>
+            <option value="fit">自适应</option>
+          </select>
+          <span id="preview-size" class="muted"></span>
+          <span class="spacer"></span>
+          <div class="zoom-group" title="预览页面缩放">
+            <button id="btn-zoom-out" class="tool-btn" title="缩小预览">−</button>
+            <button id="btn-zoom-reset" class="tool-btn" title="重置缩放">100%</button>
+            <button id="btn-zoom-in" class="tool-btn" title="放大预览">＋</button>
+          </div>
+          <button id="btn-open-browser" class="tool-btn" title="在应用内浏览器打开预览">浏览器</button>
+          <button id="btn-open-css" class="tool-btn" title="CSS 设计器">CSS设计器</button>
+          <button id="btn-toggle-console" class="tool-btn" title="控制台">控制台</button>
+        </div>
+        <div id="stage">
+          <div id="device-frame">
+            <iframe id="preview" title="预览"></iframe>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <aside id="sidebar">
+      <div class="right-tabs">
+        <button class="right-tab active" data-right-tab="files">文件</button>
+        <button class="right-tab" data-right-tab="css">CSS 设计器</button>
+        <button class="right-tab" data-right-tab="dom">DOM</button>
+        <button class="right-tab" data-right-tab="snippets">代码片段</button>
+      </div>
+      <div id="sidebar-file-head" class="panel-head">
+        <span id="sidebar-project-name">文件</span>
+        <div class="head-actions">
+          <button id="btn-open-files" class="mini-btn" title="从手机文件打开 HTML">📂</button>
+          <button id="btn-new-html" class="mini-btn" title="新建 HTML 页面">HTML＋</button>
+          <button id="btn-new-file" class="mini-btn" title="新建文件">＋</button>
+          <button id="btn-new-folder" class="mini-btn" title="新建文件夹">⊞</button>
+          <button id="btn-reload-tree" class="mini-btn" title="刷新">⟳</button>
+        </div>
+      </div>
+      <div id="file-tree" class="file-tree"></div>
+      <div id="css-designer" class="css-designer hidden">
+        <div class="csd-section">
+          <div class="csd-head"><span>源 Sources</span><span class="csd-head-right"><button id="csd-add-source" class="mini-btn" title="添加样式源 Add Source">＋</button><button id="csd-refresh" class="mini-btn" title="刷新 Refresh">⟳</button></span></div>
+          <div id="csd-sources" class="csd-list"></div>
+        </div>
+        <div class="csd-section">
+          <div class="csd-head">
+            <span>选择器 Selectors</span>
+            <span class="csd-head-right">
+              <span id="csd-rule-count" class="muted"></span>
+              <button id="csd-del-rule" class="mini-btn" title="删除规则 Delete Rule">－</button>
+              <button id="csd-add-rule" class="mini-btn" title="新建规则 New Rule">＋</button>
+            </span>
+          </div>
+          <input id="csd-filter" class="csd-filter" placeholder="筛选选择器 Filter">
+          <div id="csd-rules" class="csd-list"></div>
+        </div>
+        <div class="csd-section csd-props-section">
+          <div class="csd-head"><span>属性 Properties</span><span id="csd-current-selector" class="muted"></span></div>
+          <div class="csd-cats" id="csd-cats">
+            <button class="csd-cat active" data-cat="all" title="全部 All"><span>全部</span><span class="csd-cat-en">All</span></button>
+            <button class="csd-cat" data-cat="layout" title="布局 Layout"><span>布局</span><span class="csd-cat-en">Layout</span></button>
+            <button class="csd-cat" data-cat="text" title="文本 Text"><span>文本</span><span class="csd-cat-en">Text</span></button>
+            <button class="csd-cat" data-cat="background" title="背景 Background"><span>背景</span><span class="csd-cat-en">BG</span></button>
+            <button class="csd-cat" data-cat="border" title="边框 Border"><span>边框</span><span class="csd-cat-en">Border</span></button>
+            <button class="csd-cat" data-cat="other" title="其它 Other"><span>其它</span><span class="csd-cat-en">Other</span></button>
+          </div>
+          <div id="csd-props" class="csd-list"></div>
+        </div>
+      </div>
+      <div id="dom-tree" class="file-tree hidden"></div>
+      <div id="snippets-panel" class="file-tree hidden"></div>
+      <div class="sidebar-foot">
+        <button id="btn-refresh" class="mini-btn wide">刷新预览</button>
+        <button id="btn-export" class="mini-btn wide">导出 zip</button>
+      </div>
+    </aside>
+
+    <aside id="props-panel">
+      <div class="panel-head">
+        <span>属性</span>
+        <div class="head-actions">
+          <span id="props-tag" class="tag-badge">未选中</span>
+          <button id="btn-close-props" class="mini-btn">×</button>
+        </div>
+      </div>
+      <div id="props-body" class="props-body">
+        <div class="empty-hint">在设计模式下点选预览中的元素，或在代码里把光标放到元素上</div>
+      </div>
+    </aside>
+  </main>
+
+  <section id="console-drawer" class="console">
+    <div class="panel-head">
+      <span>控制台</span>
+      <div class="head-actions">
+        <button id="btn-clear-console" class="mini-btn">清空</button>
+        <button id="btn-close-console" class="mini-btn">×</button>
+      </div>
+    </div>
+    <div id="console-log" class="console-log"></div>
+  </section>
+
+  <div id="float-kb" class="float-kb hidden">
+    <div class="fkb-head" id="fkb-head">
+      <span class="fkb-title">悬浮键盘</span>
+      <span class="fkb-hint">按住这里移动 · 右下角调整大小</span>
+      <button id="fkb-close" class="fkb-close" title="关闭">×</button>
+    </div>
+    <div id="fkb-keys" class="fkb-keys"></div>
+    <div id="fkb-resize" class="fkb-resize" title="调整大小"></div>
+  </div>
+
+  <div id="modal-root" class="modal-root hidden"></div>
+
+  <div id="css-modal" class="css-modal hidden">
+    <div id="css-modal-backdrop" class="css-modal-backdrop"></div>
+    <section class="css-modal-sheet" role="dialog" aria-modal="true" aria-label="CSS 设计器">
+      <div class="css-modal-head">
+        <span class="css-modal-title">CSS 设计器</span>
+        <button id="css-modal-close" class="css-modal-close" title="关闭">×</button>
+      </div>
+      <div id="css-modal-body" class="css-modal-body"></div>
+    </section>
+  </div>
+  <div id="toast" class="toast hidden"></div>
+
+  <div id="code-pop" class="code-pop hidden">
+    <div class="code-pop-head">
+      <span id="code-pop-title" class="code-pop-title">代码输入</span>
+      <span class="code-pop-hint">与代码区实时同步</span>
+      <button id="code-pop-close" class="code-pop-close" title="关闭">×</button>
+    </div>
+    <div id="code-pop-editor" class="code-pop-editor"></div>
+  </div>
+</div>
+
+<div id="browser-view" class="browser-view hidden">
+  <div class="browser-chrome">
+    <button id="browser-close" class="browser-btn" title="返回编辑器">←</button>
+    <div id="browser-address" class="browser-address">应用内浏览器</div>
+    <button id="browser-refresh" class="browser-btn" title="刷新">↻</button>
+    <button id="browser-system" class="browser-btn browser-system" title="在系统浏览器中打开">系统浏览器 ↗</button>
+  </div>
+  <iframe id="browser-frame" class="browser-frame" title="应用内浏览器"></iframe>
+</div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

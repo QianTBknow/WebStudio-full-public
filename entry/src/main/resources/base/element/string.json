@@ -1,0 +1,7 @@
+{
+  "string": [
+    { "name": "module_desc", "value": "垒页台WebPro 模块" },
+    { "name": "EntryAbility_desc", "value": "垒页台WebPro 主入口" },
+    { "name": "EntryAbility_label", "value": "垒页台WebPro" }
+  ]
+}
