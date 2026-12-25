@@ -1,7 +1,14 @@
-﻿# 垒页台WebPro —— 鸿蒙上的网页工作台
+# 垒页台WebPro —— 鸿蒙上的网页工作台
 
 > ⚠️ **本目录是联网完整版（Git 存档用）**：保留 `ohos.permission.INTERNET`、系统浏览器/本地回环 HTTP 预览、Vue 3/React 18 CDN 模板。  
 > **它不是已提交 AppGallery 的离线版**（已提交版为 `com.leiyetai.webpro` 的离线单机版）。请勿把本目录的 `.app` 当作已提交离线版的上传包。
+
+## 下载 HAP
+
+- [WebStudio-full-1.0.0-internet-unsigned.hap](dist/WebStudio-full-1.0.0-internet-unsigned.hap)：联网完整版、release 构建的 HAP。
+- 这是**未签名**包，不能直接安装；请用 HarmonyOS 开发者证书/Profile 自行签名，或在 DevEco Studio 中打开源码、配置自己的签名后重新构建。
+- 不提供签名后的调试 HAP：本机自动调试签名的 Profile 包含设备 UDID，不应公开。
+- 文件说明和 SHA-256 见 [dist/README.md](dist/README.md)。
 
 垒页台WebPro 是一个运行在 HarmonyOS 上的轻量网页开发环境：**代码编辑 + 实时预览 + 设计视图点选改样式 + 项目/文件管理 + zip 导入导出**，全部离线可用。
 
