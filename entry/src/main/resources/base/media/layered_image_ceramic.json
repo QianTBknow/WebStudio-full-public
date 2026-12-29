@@ -1,0 +1,6 @@
+{
+  "layered-image": {
+    "background": "$media:background_ceramic",
+    "foreground": "$media:foreground_ceramic"
+  }
+}

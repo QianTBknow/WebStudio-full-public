@@ -1,0 +1,28 @@
+# build outputs
+entry/build/
+build/
+.hvigor/
+.ohos/
+node_modules/
+oh_modules/
+local.properties
+.sign/
+.verify/
+
+# test / temp
+tests/tmp/
+
+# signing material and private keys — never commit
+*.p12
+*.p7b
+*.cer
+*.csr
+*.key
+*.bak
+.env
+.env.*
+
+# IDE
+.idea/
+*.iml
+.DS_Store

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>layout-check</title>
+<link rel="stylesheet" href="../entry/src/main/resources/rawfile/webide/css/app.css">
+</head>
+<body data-theme="dark" data-layout="desktop" data-view="code">
+<div id="app">
+  <header id="topbar">
+    <button id="btn-projects" class="icon-btn">☰</button>
+    <div class="brand">垒页台WebPro</div>
+    <div id="project-name" class="project-name">Demo</div>
+    <span id="save-state" class="save-state">已保存</span>
+    <div class="spacer"></div>
+    <button id="btn-save" class="tool-btn">保存</button>
+    <button id="btn-design" class="tool-btn active">设计</button>
+    <button id="btn-refresh" class="tool-btn">刷新</button>
+    <button id="btn-export" class="tool-btn">导出</button>
+    <button id="btn-theme" class="icon-btn">◐</button>
+  </header>
+  <main id="main">
+    <aside id="sidebar"><div class="panel-head"><span>文件</span></div><div class="file-tree"></div></aside>
+    <section id="editor-pane"><div id="tabs" class="tabs"></div><div id="editor-wrap"><div id="editor-host"></div></div><div id="statusbar">-</div></section>
+    <section id="preview-wrap"><div id="preview-toolbar">设备</div><div id="stage"><div id="device-frame"><iframe id="preview"></iframe></div></div></section>
+    <aside id="props-panel"><div class="panel-head"><span>属性</span></div><div id="props-body"></div></aside>
+  </main>
+  <nav id="tabbar">
+    <button class="tab-btn" data-view="files">文件</button>
+    <button class="tab-btn active" data-view="code">代码</button>
+    <button class="tab-btn" data-view="preview">预览</button>
+    <button class="tab-btn" data-view="props">属性</button>
+  </nav>
+</div>
+<script>
+  const ids = ['sidebar', 'editor-pane', 'preview-wrap', 'props-panel'];
+  const visible = {};
+  for (const id of ids) {
+    visible[id] = document.getElementById(id).offsetWidth > 0;
+  }
+  const main = getComputedStyle(document.getElementById('main'));
+  const tabbar = getComputedStyle(document.getElementById('tabbar'));
+  const result = {
+    viewport: window.innerWidth + 'x' + window.innerHeight,
+    mainDisplay: main.display,
+    gridColumns: main.gridTemplateColumns,
+    tabbarDisplay: tabbar.display,
+    visible
+  };
+  const pre = document.createElement('pre');
+  pre.id = 'layout-result';
+  pre.textContent = 'LAYOUT_RESULT ' + JSON.stringify(result);
+  document.body.appendChild(pre);
+</script>
+</body>
+</html>

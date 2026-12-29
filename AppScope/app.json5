@@ -1,0 +1,17 @@
+{
+  "app": {
+    "bundleName": "com.leiyetai.webpro",
+    "vendor": "垒页台WebPro",
+    "versionCode": 1200100,
+    "versionName": "1.2.1",
+    "icon": "$media:layered_image",
+    "label": "$string:app_name",
+    "alternateIcons": [
+      { "name": "matte", "icon": "$media:layered_image_matte" },
+      { "name": "glass", "icon": "$media:layered_image_glass" },
+      { "name": "light", "icon": "$media:layered_image_light" },
+      { "name": "ceramic", "icon": "$media:layered_image_ceramic" },
+      { "name": "glass_color", "icon": "$media:layered_image_glass_color" }
+    ]
+  }
+}

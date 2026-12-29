@@ -1,0 +1,6 @@
+{
+  "layered-image": {
+    "background": "$media:background_glass_color",
+    "foreground": "$media:foreground_glass_color"
+  }
+}
