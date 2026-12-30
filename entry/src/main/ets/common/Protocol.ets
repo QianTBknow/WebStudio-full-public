@@ -17,6 +17,8 @@ export interface ProjectMeta {
   updatedAt: number;
   /** 是否是通过系统文件夹选择器打开的真实项目文件夹（不在应用沙箱内）。 */
   external?: boolean;
+  /** 从原生模板中心创建时记录的模板 id（旧项目可缺省）。 */
+  template?: string;
 }
 
 export interface FsEntry {
@@ -72,6 +74,10 @@ export interface BridgeParams {
   newPath?: string;
   recursive?: boolean;
   theme?: string;
+  /** 原生模板中心保存快照时的备注。 */
+  note?: string;
+  /** 快照 id。 */
+  snapshotId?: string;
   workspaceUri?: string;
   outputUri?: string;
   kind?: string;

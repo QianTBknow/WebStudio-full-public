@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="像素之外 · 2027 设计开放日：一场关于界面、空间与人的分享">
+  <title>像素之外 · 2027 设计开放日</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- 模板：活动邀请 / 暗色霓虹视觉 + 倒计时 + 日程 + 报名表单（纯前端演示，不提交任何数据） -->
+  <div class="page-glow glow-one" aria-hidden="true"></div>
+  <div class="page-glow glow-two" aria-hidden="true"></div>
+
+  <header class="nav">
+    <a class="logo" href="#top"><span class="logo-dot"></span> 像素之外 <small>BEYOND PIXELS</small></a>
+    <nav aria-label="页面导航">
+      <a href="#about">关于</a>
+      <a href="#agenda">日程</a>
+      <a href="#guests">嘉宾</a>
+    </nav>
+    <a class="ticket-link" href="#rsvp">报名参加 <span aria-hidden="true">↗</span></a>
+  </header>
+
+  <main id="top">
+    <section class="hero" aria-labelledby="heroTitle">
+      <div class="hero-meta">
+        <span class="pill"><i></i> 2027 春季 · 线下设计开放日</span>
+        <span class="place">上海 · 滨江创意园 A 馆</span>
+      </div>
+      <h1 id="heroTitle">
+        <span class="line"><span>像素之外</span></span>
+        <span class="line accent-line"><span>还有<span class="outline">什么</span>？</span></span>
+      </h1>
+      <p class="hero-sub">一天时间，和 8 位来自产品、视觉与空间的创作者一起，聊聊屏幕背后那些被忽略的感受、判断与方法。</p>
+      <div class="hero-bottom">
+        <div class="date-block">
+          <span class="date-day">17</span>
+          <div><strong>2027 年 4 月</strong><small>星期六 · 13:30 — 19:30</small></div>
+        </div>
+        <div class="countdown" id="countdown" aria-label="距活动开始还有">
+          <div><strong id="cdDays">--</strong><span>天</span></div>
+          <div><strong id="cdHours">--</strong><span>时</span></div>
+          <div><strong id="cdMinutes">--</strong><span>分</span></div>
+          <div><strong id="cdSeconds">--</strong><span>秒</span></div>
+        </div>
+        <a class="btn btn-lime" href="#rsvp">锁定免费席位 <span aria-hidden="true">→</span></a>
+      </div>
+      <div class="marquee" aria-hidden="true">
+        <div class="marquee-track">
+          <span>DESIGN ✦ PEOPLE ✦ SPACE ✦ INTERACTION ✦ TYPE ✦ CRAFT ✦ </span>
+          <span>DESIGN ✦ PEOPLE ✦ SPACE ✦ INTERACTION ✦ TYPE ✦ CRAFT ✦ </span>
+        </div>
+      </div>
+    </section>
+
+    <section class="about" id="about" aria-labelledby="aboutTitle">
+      <div class="section-label"><span>01</span> 关于这一天</div>
+      <div class="about-grid">
+        <h2 id="aboutTitle">好设计不只发生在<br><em>屏幕的像素里。</em></h2>
+        <div class="about-text">
+          <p>当我们讨论界面，真正被讨论的其实是人与世界相处的方式：一次触摸是否顺手，一段文字是否被读懂，一个空间是否让人愿意停留。</p>
+          <p>像素之外是一年一次的设计开放日。我们不讲空泛的趋势，只分享正在发生的真实项目、踩过的坑，以及那些让作品更好的具体决定。</p>
+          <ul class="stats">
+            <li><strong>8</strong><span>位分享者</span></li>
+            <li><strong>6</strong><span>场主题演讲</span></li>
+            <li><strong>300</strong><span>个现场席位</span></li>
+            <li><strong>1</strong><span>天沉浸式交流</span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="agenda" id="agenda" aria-labelledby="agendaTitle">
+      <div class="section-label"><span>02</span> 现场日程</div>
+      <h2 id="agendaTitle">一下午，高密度的<br>灵感与真话。</h2>
+      <ol class="schedule">
+        <li>
+          <time datetime="13:30">13:30</time>
+          <div class="dot"></div>
+          <div class="session"><span class="session-tag">开场</span><h3>签到 · 一场关于“看”的展览</h3><p>领取胸牌和限量手册，自由参观年度设计精选展。</p></div>
+        </li>
+        <li>
+          <time datetime="14:10">14:10</time>
+          <div class="dot"></div>
+          <div class="session"><span class="session-tag lime">主题演讲</span><h3>像素之外：当界面开始回应人</h3><p>从微交互到动态排版，重新理解屏幕里的“手感”。</p><p class="speaker-line">林岚 · 设计工作室主理人</p></div>
+        </li>
+        <li>
+          <time datetime="15:00">15:00</time>
+          <div class="dot"></div>
+          <div class="session"><span class="session-tag orange">案例拆解</span><h3>把 200 个页面，收进一个系统</h3><p>设计系统落地过程中，被忽略的组织与沟通问题。</p><p class="speaker-line">周放 · 产品设计负责人</p></div>
+        </li>
+        <li>
+          <time datetime="15:50">15:50</time>
+          <div class="dot"></div>
+          <div class="session"><span class="session-tag">工作坊</span><h3>纸上原型：15 分钟画出好体验</h3><p>分组动手，从一张纸开始验证你的产品假设。</p></div>
+        </li>
+        <li>
+          <time datetime="17:20">17:20</time>
+          <div class="dot"></div>
+          <div class="session"><span class="session-tag lime">圆桌对谈</span><h3>AI 时代，设计师不可被替代的部分</h3><p>五位分享者开放问答，聊聊工具、判断与未来。</p></div>
+        </li>
+        <li>
+          <time datetime="18:30">18:30</time>
+          <div class="dot"></div>
+          <div class="session"><span class="session-tag orange">自由交流</span><h3>夜色、音乐与同行者</h3><p>轻食茶歇和自由 networking，认识同在一线的伙伴。</p></div>
+        </li>
+      </ol>
+    </section>
+
+    <section class="guests" id="guests" aria-labelledby="guestsTitle">
+      <div class="section-label"><span>03</span> 分享者</div>
+      <h2 id="guestsTitle">来自一线的实践者</h2>
+      <div class="guest-grid">
+        <article class="guest g1"><div class="avatar"><span>岚</span></div><h3>林岚</h3><p>独立设计工作室主理人</p><span class="topic">品牌与数字体验</span></article>
+        <article class="guest g2"><div class="avatar"><span>放</span></div><h3>周放</h3><p>产品设计负责人</p><span class="topic">设计系统 · 组织协作</span></article>
+        <article class="guest g3"><div class="avatar"><span>乔</span></div><h3>乔一</h3><p>空间体验设计师</p><span class="topic">空间叙事与材料</span></article>
+        <article class="guest g4"><div class="avatar"><span>宁</span></div><h3>宁致</h3><p>创意技术专家</p><span class="topic">生成艺术 · 动态界面</span></article>
+      </div>
+    </section>
+
+    <section class="rsvp" id="rsvp" aria-labelledby="rsvpTitle">
+      <div class="rsvp-intro">
+        <div class="section-label light"><span>04</span> 报名参加</div>
+        <h2 id="rsvpTitle">留一个下午，<br>给还在好奇的你。</h2>
+        <p>免费参加，席位有限，报名后我们会通过邮件确认。现场提供茶歇与活动手册。</p>
+        <ul class="perks">
+          <li><span>✓</span> 6 场高质量的演讲与工作坊</li>
+          <li><span>✓</span> 现场茶歇与设计作品手册</li>
+          <li><span>✓</span> 与同行自由交流的机会</li>
+        </ul>
+      </div>
+      <form class="rsvp-form" id="rsvpForm" novalidate>
+        <div class="field"><label for="name">怎么称呼你 <em>*</em></label><input id="name" name="name" type="text" autocomplete="name" placeholder="你的名字" required></div>
+        <div class="field"><label for="email">联系邮箱 <em>*</em></label><input id="email" name="email" type="email" autocomplete="email" placeholder="name@example.com" required></div>
+        <div class="field"><label for="role">你的身份</label><select id="role" name="role"><option>设计师</option><option>产品经理</option><option>前端 / 创意开发</option><option>学生</option><option>其他好奇的人</option></select></div>
+        <div class="field"><label for="interest">最想听到的话题（选填）</label><textarea id="interest" name="interest" rows="2" placeholder="比如：设计系统、字体、动态交互…"></textarea></div>
+        <p class="form-note">这是离线演示模板：提交不会发送或保存任何数据，请接入你自己的报名服务后使用。</p>
+        <button class="btn btn-lime submit-btn" type="submit">确认报名 <span aria-hidden="true">→</span></button>
+        <p class="form-message" id="formMessage" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <a class="logo" href="#top"><span class="logo-dot"></span> 像素之外</a>
+    <p>© 2026 像素之外设计开放日 · 示例活动模板，人物与活动信息纯属虚构</p>
+    <a href="#top">回到顶部 ↑</a>
+  </footer>
+  <script src="js/main.js" defer></script>
+</body>
+</html>

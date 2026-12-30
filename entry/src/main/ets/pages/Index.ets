@@ -5,9 +5,18 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { display, KeyboardAvoidMode, window, uiMaterial, curves } from '@kit.ArkUI';
 import { WebStudioService } from '../service/WebStudioService';
 import { PreviewScheme } from '../service/PreviewScheme';
+import { ProjectMeta } from '../common/Protocol';
+import { TemplateCenter } from '../components/TemplateCenter';
+import { SnapshotCenter } from '../components/SnapshotCenter';
+import { RestoreSummary } from '../service/SnapshotCore';
 
 const DOMAIN: number = 0x0001;
 const TAG: string = 'WebStudio';
+
+interface SnapshotOpenRequest {
+  projectId?: string;
+  projectName?: string;
+}
 
 /**
  * 暴露给 Web 内核的桥接对象：一个通用的 call(method, paramsJson)，
@@ -52,6 +61,10 @@ struct Index {
   @State shortcutTabLabels: string[] = [];
   @State shortcutActiveTab: string = '';
   @State themeDark: boolean = true;
+  @State showTemplateCenter: boolean = false;
+  @State showSnapshotCenter: boolean = false;
+  @State snapshotProjectId: string = '';
+  @State snapshotProjectName: string = '';
   @State splashVisible: boolean = true;
   @State webMounted: boolean = false;
   @State splashOverlayOpacity: number = 1;
@@ -490,6 +503,65 @@ struct Index {
     this.splashTimers = [];
   }
 
+  /** 原生模板中心创建成功：关闭原生层，通知 Web 内核刷新项目列表并打开新项目。 */
+  private onNativeTemplateCreated(project: ProjectMeta): void {
+    this.showTemplateCenter = false;
+    try {
+      const script = 'window.__wsOnNativeProjectCreated && window.__wsOnNativeProjectCreated(' +
+        JSON.stringify(project) + ')';
+      this.controller.runJavaScript(script).catch((err: BusinessError) => {
+        hilog.warn(DOMAIN, TAG, 'onNativeTemplateCreated failed: %{public}s', JSON.stringify(err));
+      });
+    } catch (e) {
+      const err = e as BusinessError;
+      hilog.warn(DOMAIN, TAG, 'onNativeTemplateCreated failed: %{public}s', JSON.stringify(err));
+    }
+  }
+
+  private openSnapshotFromMessage(message: string): void {
+    try {
+      const json = message.substring(message.indexOf('|') + 1);
+      const request = JSON.parse(json) as SnapshotOpenRequest;
+      if (request.projectId === undefined || request.projectId.length === 0) {
+        return;
+      }
+      this.snapshotProjectId = request.projectId;
+      this.snapshotProjectName = request.projectName !== undefined ? request.projectName : '未命名项目';
+      this.showSnapshotCenter = true;
+    } catch (e) {
+      const err = e as BusinessError;
+      hilog.warn(DOMAIN, TAG, 'openSnapshotCenter parse failed: %{public}s', JSON.stringify(err));
+    }
+  }
+
+  private onNativeSnapshotRestored(summary: RestoreSummary): void {
+    try {
+      const payload = '{"projectId":' + JSON.stringify(this.snapshotProjectId) +
+        ',"restoredFiles":' + summary.restoredFiles.toString() +
+        ',"removedFiles":' + summary.removedFiles.toString() +
+        ',"skipped":' + summary.skipped.toString() + '}';
+      const script = 'window.__wsOnNativeSnapshotRestored && window.__wsOnNativeSnapshotRestored(' + payload + ')';
+      this.controller.runJavaScript(script).catch((err: BusinessError) => {
+        hilog.warn(DOMAIN, TAG, 'onNativeSnapshotRestored failed: %{public}s', JSON.stringify(err));
+      });
+    } catch (e) {
+      const err = e as BusinessError;
+      hilog.warn(DOMAIN, TAG, 'onNativeSnapshotRestored failed: %{public}s', JSON.stringify(err));
+    }
+  }
+
+  onBackPress(): boolean {
+    if (this.showSnapshotCenter) {
+      this.showSnapshotCenter = false;
+      return true;
+    }
+    if (this.showTemplateCenter) {
+      this.showTemplateCenter = false;
+      return true;
+    }
+    return false;
+  }
+
   build() {
     Stack() {
       if (this.webMounted) {
@@ -549,6 +621,14 @@ struct Index {
             }
             if (message.startsWith('__wsTheme__|')) {
               this.applyThemeMessage(message);
+              return true;
+            }
+            if (message.startsWith('__wsOpenTemplateCenter__|')) {
+              this.showTemplateCenter = true;
+              return true;
+            }
+            if (message.startsWith('__wsOpenSnapshotCenter__|')) {
+              this.openSnapshotFromMessage(message);
               return true;
             }
             hilog.info(DOMAIN, TAG, 'CONSOLE: %{public}s', message);
@@ -869,6 +949,42 @@ struct Index {
         })
         .clip(true)
         .zIndex(21)
+      }
+
+      if (this.showTemplateCenter) {
+        Stack() {
+          TemplateCenter({
+            darkMode: this.themeDark,
+            onClose: () => {
+              this.showTemplateCenter = false;
+            },
+            onCreated: (project: ProjectMeta) => {
+              this.onNativeTemplateCreated(project);
+            }
+          })
+        }
+        .width('100%')
+        .height('100%')
+        .zIndex(200)
+      }
+
+      if (this.showSnapshotCenter) {
+        Stack() {
+          SnapshotCenter({
+            darkMode: this.themeDark,
+            projectId: this.snapshotProjectId,
+            projectName: this.snapshotProjectName,
+            onClose: () => {
+              this.showSnapshotCenter = false;
+            },
+            onRestored: (summary: RestoreSummary) => {
+              this.onNativeSnapshotRestored(summary);
+            }
+          })
+        }
+        .width('100%')
+        .height('100%')
+        .zIndex(210)
       }
     }
     .width('100%')

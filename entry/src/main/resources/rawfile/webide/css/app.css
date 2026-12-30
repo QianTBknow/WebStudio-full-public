@@ -2130,3 +2130,20 @@ body.comp-dragging .comp-item { cursor: grabbing; }
 .project-search-result:hover, .project-search-result:focus-visible { border-color: var(--accent); outline: none; }
 .project-search-loc { font-family: var(--mono); font-size: 11px; font-weight: 600; color: var(--accent); word-break: break-all; }
 .project-search-preview { font-family: var(--mono); font-size: 10px; line-height: 1.45; color: var(--fg-dim); white-space: pre-wrap; word-break: break-all; }
+
+/* 离线 Git 补丁：结构化应用结果与冲突卡片 */
+.patch-review { display: flex; flex-direction: column; gap: 10px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); }
+.patch-review-head { font-size: 12px; font-weight: 700; color: var(--fg); }
+.patch-review-section { display: flex; flex-direction: column; gap: 7px; }
+.patch-review-title { font-size: 11px; font-weight: 700; letter-spacing: .02em; }
+.patch-review-title.ok { color: #6ee7b7; }
+.patch-review-title.conflict { color: #ff8c84; }
+.patch-applied-list { display: flex; flex-wrap: wrap; gap: 5px; }
+.patch-applied-chip { font-family: var(--mono); font-size: 10px; padding: 3px 7px; border-radius: 6px; border: 1px solid rgba(110, 231, 183, .3); color: #6ee7b7; background: rgba(110, 231, 183, .08); word-break: break-all; }
+.patch-applied-chip.deleted { color: #fca5a5; border-color: rgba(252, 165, 165, .3); background: rgba(252, 165, 165, .07); }
+.patch-applied-chip.added { color: #93c5fd; border-color: rgba(147, 197, 253, .3); background: rgba(147, 197, 253, .08); }
+.patch-conflict-list { display: flex; flex-direction: column; gap: 6px; }
+.patch-conflict-card { border: 1px solid rgba(255, 140, 132, .35); background: rgba(255, 140, 132, .07); border-radius: 8px; padding: 8px 10px; }
+.patch-conflict-path { font-family: var(--mono); font-size: 11px; font-weight: 700; color: #fecaca; word-break: break-all; }
+.patch-conflict-reason { font-size: 11px; line-height: 1.55; color: var(--fg-dim); margin-top: 2px; }
+.patch-review-note { font-size: 10.5px; line-height: 1.6; color: var(--fg-dim); padding: 7px 9px; background: rgba(251, 191, 36, .08); border-left: 2px solid #fbbf24; border-radius: 4px; }

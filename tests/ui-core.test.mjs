@@ -606,7 +606,7 @@ test('原子保存：同目录临时文件 + fsync + rename，失败时安全回
   assert.ok(svc.includes('fs.unlinkSync(tempPath)'));
   assert.ok(svc.includes("name.startsWith('.ws-save-')"));
   assert.ok(svc.includes('fs.fsyncSync(file.fd)'));
-  assert.ok(svc.includes("version: '1.2.2'"));
+  assert.ok(svc.includes("version: '1.3.0'"));
 });
 
 test('基础语法检查：HTML 标签/注释、CSS 花括号、普通 JS 语法与跳过范围', () => {
@@ -800,4 +800,100 @@ test('冷启动页：圆角深色 startIcon、三张玻璃页面依次弹入、�
   assert.ok(idx.includes('this.webMounted = true'));
   assert.ok(idx.indexOf('this.webMounted = true') > idx.indexOf('private scheduleSplashAnimation'));
   assert.ok(idx.includes("this.scheduleSplashDismiss()"));
+});
+
+test('模板中心 2.0：4 套新原创模板 + 2 套基础模板在 rawfile 完整存在、离线响应式、原生目录引用一致', () => {
+  const root = new URL('../entry/src/main/resources/rawfile/webide/', import.meta.url);
+  const expected = {
+    blank: ['index.html'],
+    landing: ['index.html', 'css/style.css'],
+    portfolio: ['index.html', 'css/style.css', 'js/main.js'],
+    resume: ['index.html', 'css/style.css', 'js/main.js'],
+    pricing: ['index.html', 'css/style.css', 'js/main.js'],
+    event: ['index.html', 'css/style.css', 'js/main.js']
+  };
+  const catalog = readFileSync(new URL('ets/templates/TemplateCatalog.ets', new URL('../entry/src/main/', import.meta.url)), 'utf8');
+  const idx = readFileSync(new URL('ets/pages/Index.ets', new URL('../entry/src/main/', import.meta.url)), 'utf8');
+  const svc = readFileSync(new URL('ets/service/WebStudioService.ets', new URL('../entry/src/main/', import.meta.url)), 'utf8');
+  for (const id of Object.keys(expected)) {
+    assert.ok(catalog.includes("makeTemplate('" + id + "'"), 'catalog missing ' + id);
+    const dir = new URL('templates/' + id + '/', root);
+    for (const rel of expected[id]) {
+      assert.ok(existsSync(new URL(rel, dir)), 'missing template file ' + id + '/' + rel);
+    }
+    const html = readFileSync(new URL('index.html', dir), 'utf8');
+    assert.ok(html.includes('name="viewport"') && html.includes('lang="zh-CN"'), id + ' viewport/lang');
+    assert.ok(html.includes('<link rel="stylesheet" href="css/') || id === 'blank', id + ' local stylesheet');
+    assert.ok(!/(?:src|href)\s*=\s*["']https?:\/\//i.test(html), id + ' must not reference remote resources');
+    const css = id === 'blank' ? '' : readFileSync(new URL('css/style.css', dir), 'utf8');
+    if (id !== 'blank') {
+      // 旧版 landing 仅做流式宽度；4 套新模板必须明确包含响应式媒体查询。
+      if (id !== 'landing') {
+        assert.ok(css.includes('@media'), id + ' responsive media query');
+      }
+      assert.ok(!/@font-face|@import\s+url|url\(\s*["']?https?:\/\//i.test(css), id + ' must not embed remote fonts/css');
+      assert.ok(css.includes(':root') || css.includes('font-family'), id + ' local CSS');
+    }
+  }
+  for (const id of ['portfolio', 'resume', 'pricing', 'event']) {
+    const js = readFileSync(new URL('templates/' + id + '/js/main.js', root), 'utf8');
+    assert.ok(!/fetch\s*\(|XMLHttpRequest|WebSocket/.test(js), id + ' main.js must stay offline');
+    const media = readFileSync(new URL('resources/base/media/template_' + id + '.png', new URL('../entry/src/main/', import.meta.url)));
+    assert.equal(media.toString('ascii', 1, 4), 'PNG');
+    assert.equal(media.readUInt32BE(16), 640);
+    assert.equal(media.readUInt32BE(20), 450);
+  }
+  // 旧 Web 模板清单仍保留兼容，原生模板 ID 包含基础两套。
+  assert.deepEqual(TEMPLATES.map((t) => t.id), ['blank', 'landing']);
+  assert.ok(catalog.includes("返回 ['全部'") || catalog.includes("return ['全部'"));
+  assert.ok(idx.includes("import { TemplateCenter } from '../components/TemplateCenter'"));
+  assert.ok(idx.includes("__wsOpenTemplateCenter__|"));
+  assert.ok(idx.includes("window.__wsOnNativeProjectCreated"));
+  assert.ok(svc.includes("case 'template.list'") && svc.includes("case 'template.create'"));
+  assert.ok(svc.includes('private readRawText') && svc.includes('getRawFileContentSync(rawPath)'));
+  assert.ok(svc.includes('createFromTemplate(name: string, templateId: string)'));
+  assert.ok(svc.includes('private createProjectFromTemplate'));
+});
+
+test('版本快照（原生 ArkTS）：ProjectVault 持久化/对比/恢复、删除项目联动清理与 Web 回调接线', () => {
+  const main = new URL('../entry/src/main/', import.meta.url);
+  const idx = readFileSync(new URL('ets/pages/Index.ets', main), 'utf8');
+  const svc = readFileSync(new URL('ets/service/WebStudioService.ets', main), 'utf8');
+  const vault = readFileSync(new URL('ets/service/ProjectVault.ets', main), 'utf8');
+  const core = readFileSync(new URL('ets/service/SnapshotCore.ets', main), 'utf8');
+  const panel = readFileSync(new URL('ets/components/SnapshotCenter.ets', main), 'utf8');
+  const app = readFileSync(new URL('resources/rawfile/webide/js/app.js', main), 'utf8');
+  const css = readFileSync(new URL('resources/rawfile/webide/css/app.css', main), 'utf8');
+
+  assert.ok(svc.includes("this.vault = new ProjectVault(ctx.filesDir + '/project-snapshots'"));
+  assert.ok(svc.includes('private requireVault'));
+  for (const m of ['snapshot.list', 'snapshot.create', 'snapshot.diff', 'snapshot.restore', 'snapshot.remove']) {
+    assert.ok(svc.includes("case '" + m + "'"), 'bridge missing ' + m);
+  }
+  const delBlock = svc.slice(svc.indexOf('private deleteProject('), svc.indexOf('private renameProject('));
+  assert.ok(delBlock.includes('this.vault.removeAll(id)'), 'deleting project must clear snapshot copies');
+  assert.ok(vault.includes("ctx") === false && vault.includes("'/project-snapshots'") === false, 'vault root is injected by service');
+  assert.ok(vault.includes('MAX_SNAPSHOTS_PER_PROJECT') && vault.includes('MAX_TOTAL_TEXT_BYTES'));
+  assert.ok(vault.includes('writeAtomic') && vault.includes('this.prune(projectId)'));
+  assert.ok(vault.includes('this.collect(projectId)') && vault.includes('this.assertSafeRel(file.path)'));
+  assert.ok(vault.includes("change: 'removed'") && vault.includes("change: 'added'") && vault.includes("change: 'modified'"));
+  assert.ok(vault.includes("fs.unlinkSync(full)") && vault.includes('removedFiles: removed'));
+  assert.ok(vault.includes('removeAll(projectId: string)') && vault.includes('rmrf'));
+  assert.ok(core.includes('export function diffText') && core.includes('Int32Array') && core.includes('prefers-reduced-motion') === false);
+  assert.ok(core.includes('export function wholeFileLines') && core.includes("kinds.push('-')") && core.includes("kinds.push('+')"));
+  assert.ok(panel.includes("Text('版本快照')") && panel.includes('对比当前') && panel.includes('恢复此版本'));
+  assert.ok(panel.includes('service.diffSnapshot') && panel.includes('service.restoreProjectSnapshot'));
+  assert.ok(panel.includes('service.createSnapshot') && panel.includes('备份') === false || panel.includes('最近备份'));
+  assert.ok(idx.includes("import { SnapshotCenter }"));
+  assert.ok(idx.includes("__wsOpenSnapshotCenter__|") && idx.includes('window.__wsOnNativeSnapshotRestored'));
+  assert.ok(idx.includes('onBackPress(): boolean'));
+  assert.ok(app.includes('async function openNativeSnapshotCenter'));
+  assert.ok(app.includes('window.__wsOnNativeSnapshotRestored = async function'));
+  assert.ok(app.includes("label: '项目版本快照（原生 ArkTS）…'"));
+  assert.ok(app.includes('saveBeforeBrowser()') && app.includes('editorSession.drafts = {}'));
+  // 补丁冲突界面：结构化结果容器、冲突原因卡片、统计样式
+  assert.ok(app.includes("reviewEl.className = 'patch-review hidden'"));
+  assert.ok(app.includes('const renderReview = (result) =>') && app.includes('renderReview(result)'));
+  assert.ok(app.includes('patch-conflict-card') && app.includes('patch-conflict-path') && app.includes('patch-conflict-reason'));
+  assert.ok(css.includes('.patch-review') && css.includes('.patch-conflict-card') && css.includes('.patch-review-note'));
 });

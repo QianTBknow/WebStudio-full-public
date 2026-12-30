@@ -1,6 +1,9 @@
 ﻿# 垒页台WebPro —— 鸿蒙上的网页工作台
 
-> 更新时间：2026-12-30 · **离线版 1.2.2**（versionCode 1200200）
+
+> 更新时间：2026-12-30 · **离线版 1.3.0**（versionCode 1300000）
+> 1.3.0：**模板中心 2.0（原生 ArkTS）+ 原生项目版本快照**。① 4 套新原创离线响应式模板（个人作品集 portfolio / 个人简历 resume / 产品定价 pricing / 活动邀请页 event），连同 blank、landing 共 6 套；新增原生 ArkUI `TemplateCenter`（分类筛选、搜索、预览图、教学要点、项目命名并创建），模板正文在 rawfile/webide/templates/，目录/教学元数据在 `ets/templates/TemplateCatalog.ets`，`WebStudioService` 直接读取 rawfile 写入项目；Web 新项目对话框和文件菜单可打开。② 原生 ArkTS `ProjectVault` + `SnapshotCenter`：离线保存项目文本文件版本快照（最多20个/项目，8MB上限），原生行级 LCS diff 对比当前、变更文件与增删行预览，一键恢复（写回/删除快照外文本；二进制/依赖目录保持不动）；删除项目/移除外部项目同步清理快照；文件菜单→项目版本快照（原生 ArkTS）打开。③ 离线 Git 补丁应用结果改为结构化卡片：已写回文件列表、冲突文件+原因、处理提示；另含备份提醒。测试 72/72，模拟器实测模板中心/快照对比/恢复；权限仍仅 FILE_ACCESS_PERSIST 无 INTERNET。
+>
 >
 > 1.2.2：**冷启动加载页焕新**——系统启动图标改为 288px RGBA 圆角深色图标，启动窗口背景统一为深色 `#070B16`；ArkUI 首帧先渲染启动动效：圆角黑色图标卡片弹出，三张彩色玻璃页面依次从不同方向弹入，叠合后交叉淡入真实 05 彩色玻璃图标，品牌文字随后浮现；动效结束后才挂载 WebView，避免首次初始化阻塞主线程吞掉动画。2in1 模拟器（MateBook Pro API 26）逐帧截图确认动画可见；自动化测试 70/70，权限仍仅 `FILE_ACCESS_PERSIST` 无 `INTERNET`。
 >

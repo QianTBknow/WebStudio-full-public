@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="陈予安 · 前端工程师个人简历模板">
+  <title>陈予安 · 前端工程师简历</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- 模板：单页简历 / 语义化 HTML + CSS Grid / 支持手机、平板与 A4 打印 -->
+  <header class="topbar">
+    <span class="topbar-name">陈予安 <small>YU'AN CHEN</small></span>
+    <button class="print-btn" type="button" id="printBtn">打印 / 存为 PDF</button>
+  </header>
+
+  <main class="resume" aria-label="陈予安的个人简历">
+    <aside class="profile">
+      <div class="avatar" aria-hidden="true"><span>安</span></div>
+      <h1>陈予安</h1>
+      <p class="role">前端工程师 · 设计系统</p>
+      <p class="intro">3 年多经验，专注 Web 体验与可维护的界面工程。喜欢把复杂流程做得简单、可靠、对每个人都友好。</p>
+
+      <section class="profile-block" aria-labelledby="contactTitle">
+        <h2 id="contactTitle">联系方式</h2>
+        <ul class="contact-list">
+          <li><span aria-hidden="true">✉</span> <a href="mailto:yu.an@example.com">yu.an@example.com</a></li>
+          <li><span aria-hidden="true">☎</span> 138-0000-0000</li>
+          <li><span aria-hidden="true">◎</span> 上海 · 可远程</li>
+          <li><span aria-hidden="true">↗</span> portfolio.example.com</li>
+        </ul>
+      </section>
+
+      <section class="profile-block" aria-labelledby="skillsTitle">
+        <h2 id="skillsTitle">专业技能</h2>
+        <div class="skill-row"><span>HTML / CSS</span><span class="dots" aria-label="熟练"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span></div>
+        <div class="skill-row"><span>JavaScript / TS</span><span class="dots" aria-label="熟练"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span></div>
+        <div class="skill-row"><span>Vue / React</span><span class="dots" aria-label="熟练"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span></div>
+        <div class="skill-row"><span>Node / 工程化</span><span class="dots" aria-label="掌握"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span></div>
+        <div class="skill-row"><span>无障碍 / 性能</span><span class="dots" aria-label="掌握"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span></div>
+      </section>
+
+      <section class="profile-block" aria-labelledby="langTitle">
+        <h2 id="langTitle">语言与证书</h2>
+        <p class="small">中文（母语） · 英语（CET-6，可阅读技术文档）</p>
+        <p class="small">软件设计师（中级）</p>
+      </section>
+    </aside>
+
+    <div class="content">
+      <section class="block" aria-labelledby="summaryTitle">
+        <h2 id="summaryTitle"><span class="index">01</span> 个人简介</h2>
+        <p class="summary">相信好的界面来自对使用者的理解。负责过从零搭建设计系统、官网性能优化与中后台表格重构；习惯用数据验证体验改进，也愿意把经验整理成团队文档与分享。</p>
+      </section>
+
+      <section class="block" aria-labelledby="expTitle">
+        <h2 id="expTitle"><span class="index">02</span> 工作经历</h2>
+        <div class="timeline">
+          <article class="job">
+            <div class="job-head">
+              <div><h3>前端工程师</h3><p class="company">青禾科技 · 产品研发部</p></div>
+              <span class="period">2024.06 — 至今</span>
+            </div>
+            <ul class="bullets">
+              <li><strong>设计系统：</strong>沉淀 40+ 基础组件与设计令牌，覆盖 6 条产品线，新页面交付周期缩短约 30%。</li>
+              <li><strong>性能优化：</strong>重构官网首屏加载策略与资源体积，LCP 从 3.8s 降至 1.9s，移动端跳出率下降 12%。</li>
+              <li><strong>质量与协作：</strong>引入组件测试与可访问性检查清单，将上线后 UI 缺陷减少约 45%；负责前端新人 Code Review。</li>
+            </ul>
+            <div class="tech"><span>TypeScript</span><span>Vue 3</span><span>Vite</span><span>Storybook</span></div>
+          </article>
+          <article class="job">
+            <div class="job-head">
+              <div><h3>前端开发工程师</h3><p class="company">远帆数字 · 用户体验组</p></div>
+              <span class="period">2022.07 — 2024.05</span>
+            </div>
+            <ul class="bullets">
+              <li>参与企业数据看板开发，独立负责图表配置、响应式布局与多主题切换模块。</li>
+              <li>推动中后台表格组件重构，支持虚拟滚动与批量操作，大列表交互卡顿下降约 60%。</li>
+              <li>编写接口类型与组件使用文档，配合测试完成自动化回归，版本阻塞问题显著减少。</li>
+            </ul>
+            <div class="tech"><span>React</span><span>ECharts</span><span>Webpack</span><span>Jest</span></div>
+          </article>
+        </div>
+      </section>
+
+      <section class="block" aria-labelledby="projectTitle">
+        <h2 id="projectTitle"><span class="index">03</span> 代表项目</h2>
+        <div class="project-grid">
+          <article class="project">
+            <div class="project-top"><span class="project-icon">◈</span><h3>「拾光」个人知识库</h3></div>
+            <p>面向独立创作者的开源轻量笔记站，支持 Markdown、本地存储与离线阅读。</p>
+            <p class="project-meta">独立完成 · 约 1.2k Stars · MIT 开源</p>
+          </article>
+          <article class="project">
+            <div class="project-top"><span class="project-icon">▤</span><h3>数据可视化组件库</h3></div>
+            <p>为团队封装的轻量图表壳与主题系统，统一 5 条业务线的看板视觉与交互。</p>
+            <p class="project-meta">核心维护者 · 覆盖 30+ 业务页面</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="block" aria-labelledby="eduTitle">
+        <h2 id="eduTitle"><span class="index">04</span> 教育背景</h2>
+        <div class="edu">
+          <div><h3>计算机科学与技术 · 本科</h3><p class="company">东岭理工大学 · 信息工程学院</p></div>
+          <p class="period">2018.09 — 2022.06</p>
+        </div>
+        <p class="edu-note">主修：数据结构、计算机网络、人机交互、软件工程。校级优秀毕业设计。</p>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">感谢阅读 · 期待与你共事</footer>
+  <script src="js/main.js" defer></script>
+</body>
+</html>

@@ -631,6 +631,11 @@ function openProjectsDialog(createMode) {
   createTitle.textContent = '新建项目';
   wrap.appendChild(createTitle);
 
+  const nativeTemplateBtn = button('打开模板中心 · 预览 6 套原创模板（原生界面）', true);
+  nativeTemplateBtn.style.cssText = 'width:100%;margin:4px 0 10px;';
+  nativeTemplateBtn.addEventListener('click', () => openNativeTemplateCenter());
+  wrap.appendChild(nativeTemplateBtn);
+
   const nameField = input('', '项目名称，例如 我的主页');
   wrap.appendChild(nameField);
 
@@ -761,6 +766,99 @@ async function createProject(name, templateId) {
   await openProject(project);
   toast('项目已创建');
 }
+
+/* ---------------- 原生 ArkTS 模板中心 ---------------- */
+
+/** 请求原生层打开纯 ArkTS 模板中心；原生侧读取 rawfile 模板并创建项目。 */
+function openNativeTemplateCenter() {
+  closeMenus();
+  closeModal();
+  console.log('__wsOpenTemplateCenter__|');
+}
+
+/** 原生模板中心创建项目后回调：刷新项目列表并打开新项目（保持编辑器/预览状态一致）。 */
+window.__wsOnNativeProjectCreated = async function (project) {
+  try {
+    await loadProjects();
+    closeModal();
+    if (project && project.id) {
+      await openProject(project);
+      toast('已从模板创建：' + project.name);
+    }
+  } catch (e) {
+    toast('打开新项目失败：' + (e && e.message ? e.message : '请稍后重试'));
+  }
+};
+
+/* ---------------- 原生 ArkTS 项目版本快照 ---------------- */
+
+/** 请求原生层打开版本快照面板；先落盘，确保快照/恢复与编辑器状态一致。 */
+async function openNativeSnapshotCenter() {
+  if (!state.project) {
+    toast('请先打开一个项目');
+    return;
+  }
+  closeMenus();
+  closeModal();
+  const saved = await saveBeforeBrowser();
+  if (!saved) {
+    toast('仍有未保存内容，请先保存后再打开版本快照', 1800);
+    return;
+  }
+  console.log('__wsOpenSnapshotCenter__|' + JSON.stringify({
+    projectId: state.project.id,
+    projectName: state.project.name
+  }));
+}
+
+/**
+ * 原生恢复完成后回调：丢弃旧草稿并从沙箱重新读取文件树/当前文件/预览。
+ * 原生侧在恢复前已收到用户确认；恢复会改变多个文本文件，不能只刷新当前编辑器。
+ */
+window.__wsOnNativeSnapshotRestored = async function (info) {
+  if (!state.project || !info || info.projectId !== state.project.id) {
+    return;
+  }
+  try {
+    closeMenus();
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    for (let i = 0; i < 160 && (saving || pendingSave); i++) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    // 原生恢复后的磁盘内容是唯一事实来源：不要用旧编辑器内容或草稿覆盖它。
+    state.dirty = false;
+    if (editorSession) {
+      editorSession.drafts = {};
+    }
+    state.content = '';
+    state.lastSaved = '';
+    await loadTree();
+    const existing = new Set(state.tree.filter((item) => !item.isDir).map((item) => item.path));
+    state.openFiles = state.openFiles.filter((path) => existing.has(path));
+    let next = state.activePath && existing.has(state.activePath) ? state.activePath : null;
+    if (!next) {
+      next = state.project.entry && existing.has(state.project.entry) ? state.project.entry : null;
+    }
+    if (!next) {
+      const firstHtml = state.tree.find((item) => !item.isDir && /\.html?$/i.test(item.path));
+      next = firstHtml ? firstHtml.path : null;
+    }
+    if (next) {
+      await openFile(next, true);
+    } else {
+      renderTabs();
+      renderTree();
+    }
+    await refreshPreview();
+    renderTabs();
+    saveSessionNow();
+    toast('已恢复到快照版本');
+  } catch (e) {
+    log('error', '恢复快照后刷新失败：' + (e && e.message ? e.message : e));
+    toast('已恢复文件，但界面刷新失败，请重新打开项目');
+  }
+};
 
 /* ---------------- 组件面板（点击 / 拖放插入） ---------------- */
 
@@ -1542,6 +1640,9 @@ function openSyncDialog() {
   const statusEl = document.createElement('div');
   statusEl.className = 'project-search-status';
   wrap.appendChild(statusEl);
+  const reviewEl = document.createElement('div');
+  reviewEl.className = 'patch-review hidden';
+  wrap.appendChild(reviewEl);
   const closeBtn = button('关闭');
   closeBtn.addEventListener('click', closeModal);
   showModal(buildModal('离线同步 · Git 补丁', wrap, [closeBtn]));
@@ -1551,6 +1652,70 @@ function openSyncDialog() {
     statusEl.textContent = text;
     statusEl.classList.toggle('error', !!isError);
   };
+  const clearReview = () => {
+    reviewEl.innerHTML = '';
+    reviewEl.classList.add('hidden');
+  };
+  /** 结构化展示补丁应用结果：已写回 / 冲突未写回（含原因），比一整段文字更好定位。 */
+  const renderReview = (result) => {
+    reviewEl.innerHTML = '';
+    reviewEl.classList.remove('hidden');
+    const head = document.createElement('div');
+    head.className = 'patch-review-head';
+    head.textContent = '已写回 ' + result.applied.length + ' 个文件 · 冲突未写入 ' + result.conflicts.length + ' 个';
+    reviewEl.appendChild(head);
+    if (result.applied.length > 0) {
+      const section = document.createElement('div');
+      section.className = 'patch-review-section';
+      const title = document.createElement('div');
+      title.className = 'patch-review-title ok';
+      title.textContent = '✓ 已写回';
+      section.appendChild(title);
+      const list = document.createElement('div');
+      list.className = 'patch-applied-list';
+      for (const item of result.applied) {
+        const chip = document.createElement('span');
+        const kind = item.type === 'deleted' ? '删除' : (item.type === 'added' ? '新增' : '修改');
+        chip.className = 'patch-applied-chip ' + item.type;
+        chip.textContent = kind + ' · ' + item.path;
+        list.appendChild(chip);
+      }
+      section.appendChild(list);
+      reviewEl.appendChild(section);
+    }
+    if (result.conflicts.length > 0) {
+      const section = document.createElement('div');
+      section.className = 'patch-review-section';
+      const title = document.createElement('div');
+      title.className = 'patch-review-title conflict';
+      title.textContent = '⚠ 冲突文件（保持原样，未写入）';
+      section.appendChild(title);
+      const list = document.createElement('div');
+      list.className = 'patch-conflict-list';
+      for (const item of result.conflicts) {
+        const card = document.createElement('div');
+        card.className = 'patch-conflict-card';
+        const path = document.createElement('div');
+        path.className = 'patch-conflict-path';
+        path.textContent = item.path || '(unknown)';
+        const reason = document.createElement('div');
+        reason.className = 'patch-conflict-reason';
+        reason.textContent = item.reason || '与当前文件不匹配';
+        card.appendChild(path);
+        card.appendChild(reason);
+        list.appendChild(card);
+      }
+      section.appendChild(list);
+      const note = document.createElement('div');
+      note.className = 'patch-review-note';
+      note.textContent = '处理办法：先备份或建立新基线 → 在桌面对比双方改动并手工合并 → 回到应用粘贴重新生成的无冲突补丁，或手动改完后重建基线。冲突解决前基线不会更新。';
+      section.appendChild(note);
+      reviewEl.appendChild(section);
+    }
+  };
+  incoming.addEventListener('input', () => {
+    clearReview();
+  });
   const updateBaseStatus = () => {
     if (baseline && baseline.files) {
       baseStatus.textContent = '同步基线：' + new Date(baseline.createdAt || Date.now()).toLocaleString() +
@@ -1650,6 +1815,7 @@ function openSyncDialog() {
       setStatus('粘贴内容不像统一 diff 补丁（缺少 --- / +++ / @@ 片段）。', true);
       return;
     }
+    clearReview();
     applyBtn.disabled = true;
     try {
       if (state.dirty) {
@@ -1663,6 +1829,7 @@ function openSyncDialog() {
       const result = applyProjectPatch(current.files, patchText, { isAllowedPath: isSearchableProjectPath });
       if (result.applied.length === 0) {
         const first = result.conflicts[0];
+        renderReview(result);
         setStatus('补丁未应用：' + (first ? first.path + ' · ' + first.reason : '没有可应用的差异'), true);
         return;
       }
@@ -1685,6 +1852,7 @@ function openSyncDialog() {
         }
       }
       await refreshPreview();
+      renderReview(result);
       if (result.conflicts.length === 0) {
         await saveBaselineData({ version: 1, createdAt: Date.now(), files: result.files });
         incoming.value = '';
@@ -5410,9 +5578,11 @@ function closeCodePopup() {
 const MENUS = {
   file: [
     { label: '新建 HTML 页面', key: 'Ctrl+N', action: () => newHtmlPage() },
+    { label: '模板中心（原生 ArkTS）…', action: () => openNativeTemplateCenter() },
     { label: '从手机文件打开…', action: () => openFromFiles() },
     { label: '保存', key: 'Ctrl+S', action: () => manualSave() },
     { label: '本地历史快照…', action: () => openHistoryDialog() },
+    { label: '项目版本快照（原生 ArkTS）…', action: () => openNativeSnapshotCenter() },
     { sep: true },
     { label: '项目列表…', action: async () => { await loadProjects(); openProjectsDialog(true); } },
     { label: '导入 zip 项目…', action: () => importZipProject() },
@@ -5501,7 +5671,7 @@ const MENUS = {
   ],
   help: [
     { label: '设置…', action: () => openSettingsDialog() },
-    { label: '关于垒页台WebPro', action: () => toast('垒页台WebPro 1.2.2 · 鸿蒙上的网页设计工作台') },
+    { label: '关于垒页台WebPro', action: () => toast('垒页台WebPro 1.3.0 · 鸿蒙上的网页设计工作台') },
     { label: '隐私政策', action: () => showLegalDocument('privacy') },
     { label: '用户协议', action: () => showLegalDocument('terms') },
     { label: '开源许可', action: () => openLicenseDialog() }
@@ -5820,7 +5990,7 @@ async function openSettingsDialog() {
   aboutRow.className = 'settings-row';
   const aboutText = document.createElement('div');
   aboutText.className = 'settings-text';
-  aboutText.innerHTML = '<div class="settings-name">垒页台WebPro 1.2.2（离线版）</div><div class="settings-hint">鸿蒙上的网页设计工作台 · com.leiyetai.webpro</div>';
+  aboutText.innerHTML = '<div class="settings-name">垒页台WebPro 1.3.0（离线版）</div><div class="settings-hint">鸿蒙上的网页设计工作台 · com.leiyetai.webpro</div>';
   aboutRow.appendChild(aboutText);
   secAbout.appendChild(aboutRow);
 

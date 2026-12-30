@@ -1,5 +1,6 @@
 import { common, bundleManager, ConfigurationConstant } from '@kit.AbilityKit';
 import { display, window } from '@kit.ArkUI';
+import { util } from '@kit.ArkTS';
 import { fileIo as fs, picker, fileShare, fileUri } from '@kit.CoreFileKit';
 import { zlib, BusinessError, pasteboard, deviceInfo } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -8,6 +9,11 @@ import {
   workspaceRootOf, findSiteDir, outputRootOf, publicBaseDir,
   loadExternalProjects, saveExternalProjects, findExternalProject, ExternalProjectRecord
 } from './SitePaths';
+import { STUDIO_TEMPLATES, TemplateInfo, findStudioTemplate } from '../templates/TemplateCatalog';
+import { ProjectVault } from './ProjectVault';
+import {
+  SnapshotSummary, SnapshotDiffResult, RestoreSummary
+} from './SnapshotCore';
 
 const DOMAIN: number = 0x0002;
 const TAG: string = 'WebStudio';
@@ -57,13 +63,58 @@ export class WebStudioService {
   private iconApplySeq: number = 0;
   private iconAppliedTarget: string = '';
   private iconPendingTarget: string = '';
+  private vault: ProjectVault | null = null;
 
   static getInstance(): WebStudioService {
     return WebStudioService.instance;
   }
 
+  /** 供原生 ArkUI（模板中心等）直接调用的模板创建入口，不经过 Web 桥接。 */
+  createFromTemplate(name: string, templateId: string): ProjectMeta {
+    const p: BridgeParams = { name: name, template: templateId };
+    return this.createProjectFromTemplate(p);
+  }
+
+  private requireVault(): ProjectVault {
+    if (this.vault === null) {
+      throw new Error('原生版本快照服务尚未初始化');
+    }
+    return this.vault;
+  }
+
+  // 原生项目版本快照（ArkTS）：供原生 SnapshotCenter 与 Web 桥接共同使用。
+  listSnapshots(projectId: string): SnapshotSummary[] {
+    return this.requireVault().list(projectId);
+  }
+
+  createSnapshot(projectId: string, projectName: string, note: string): SnapshotSummary {
+    const summary = this.requireVault().create(projectId, projectName, note);
+    this.touch(projectId);
+    return summary;
+  }
+
+  diffSnapshot(projectId: string, snapshotId: string): SnapshotDiffResult {
+    return this.requireVault().diff(projectId, snapshotId);
+  }
+
+  restoreProjectSnapshot(projectId: string, snapshotId: string): RestoreSummary {
+    const result = this.requireVault().restore(projectId, snapshotId);
+    this.touch(projectId);
+    return result;
+  }
+
+  deleteSnapshot(projectId: string, snapshotId: string): void {
+    this.requireVault().remove(projectId, snapshotId);
+  }
+
+  snapshotsRoot(): string {
+    return this.requireCtx().filesDir + '/project-snapshots';
+  }
+
   init(ctx: common.UIAbilityContext): void {
     this.ctx = ctx;
+    this.vault = new ProjectVault(ctx.filesDir + '/project-snapshots',
+      (id: string): string => this.siteDir(id));
     this.projectsRoot = ctx.filesDir + '/projects';
     this.cacheRoot = ctx.cacheDir;
     this.ensureDir(this.cacheRoot);
@@ -110,6 +161,22 @@ export class WebStudioService {
         return this.listProjects();
       case 'project.create':
         return this.createProject(p);
+      case 'template.list':
+        return STUDIO_TEMPLATES;
+      case 'template.create':
+        return this.createProjectFromTemplate(p);
+      case 'snapshot.list':
+        return this.listSnapshots(this.requireId(p));
+      case 'snapshot.create':
+        return this.createSnapshot(this.requireId(p), p.name !== undefined ? p.name : '',
+          p.note !== undefined ? p.note : '');
+      case 'snapshot.diff':
+        return this.diffSnapshot(this.requireId(p), p.snapshotId !== undefined ? p.snapshotId : '');
+      case 'snapshot.restore':
+        return this.restoreProjectSnapshot(this.requireId(p), p.snapshotId !== undefined ? p.snapshotId : '');
+      case 'snapshot.remove':
+        this.deleteSnapshot(this.requireId(p), p.snapshotId !== undefined ? p.snapshotId : '');
+        return this.listSnapshots(this.requireId(p));
       case 'project.delete':
         this.deleteProject(this.requireId(p));
         return this.appInfo();
@@ -354,7 +421,7 @@ export class WebStudioService {
     const info: AppInfo = {
       filesDir: ctx.filesDir,
       cacheDir: ctx.cacheDir,
-      version: '1.2.2',
+    version: '1.3.0',
       canPickFolder: canIUse('SystemCapability.FileManagement.UserFileService.FolderSelection')
     };
     return info;
@@ -468,14 +535,57 @@ export class WebStudioService {
       createdAt: now,
       updatedAt: now
     };
+    if (p.template !== undefined && p.template.length > 0) {
+      meta.template = p.template;
+    }
     this.writeText(dir + '/project.json', JSON.stringify(meta));
     return meta;
+  }
+
+  /** 原生模板中心：读取 rawfile 模板文件并一次性写入新项目；任一文件失败会清理半成品项目。 */
+  private createProjectFromTemplate(p: BridgeParams): ProjectMeta {
+    const templateId = (p.template !== undefined && p.template.length > 0) ? p.template : 'blank';
+    const tpl: TemplateInfo | null = findStudioTemplate(templateId);
+    if (tpl === null) {
+      throw new Error('未知模板：' + templateId);
+    }
+    const meta: ProjectMeta = this.createProject(p);
+    const dir = this.projectDir(meta.id);
+    if (dir.length === 0) {
+      throw new Error('无法定位新项目目录');
+    }
+    try {
+      for (const rel of tpl.files) {
+        const content = this.readRawText('webide/templates/' + templateId + '/' + rel);
+        const target = dir + '/' + rel;
+        const slash = target.lastIndexOf('/');
+        this.ensureDir(target.substring(0, slash));
+        this.writeText(target, content);
+      }
+      this.touch(meta.id);
+      return meta;
+    } catch (e) {
+      // 模板文件缺失或写入失败时，不留下空项目文件夹。
+      this.deleteProject(meta.id);
+      throw e as Error;
+    }
+  }
+
+  /** 读取打包资源中的 UTF-8 文本（模板、教学示例等均可复用）。 */
+  private readRawText(rawPath: string): string {
+    const bytes = this.requireCtx().resourceManager.getRawFileContentSync(rawPath);
+    const decoder = util.TextDecoder.create('utf-8');
+    return decoder.decodeToString(bytes);
   }
 
   private deleteProject(id: string): void {
     const ctx = this.requireCtx();
     // 删除项目/移除外部项目时一并清理本地同步基线，避免遗留已删除项目的文本副本。
     this.removeSyncBaseline(id);
+    // 隐私一致性：删除项目或移除外部项目时一并清除原生版本快照副本。
+    if (this.vault !== null) {
+      this.vault.removeAll(id);
+    }
     if (findExternalProject(ctx, id) !== null) {
       const kept: ExternalProjectRecord[] = [];
       for (const item of loadExternalProjects(ctx)) {
