@@ -1,7 +1,9 @@
 ﻿# 垒页台WebPro —— 鸿蒙上的网页工作台
 
 
-> 更新时间：2026-12-30 · **离线版 1.3.0**（versionCode 1300000）
+> 更新时间：2026-12-30 · **离线版 1.3.1**（versionCode 1300100）
+> 1.3.1：**低版本系统兼容修复（解决 AGC 安装检测报 old sdk version in device）**——`compatibleSdkVersion` 由 26.0.1 降为 **5.0.0(12)**（minAPIVersion=12），targetSdkVersion 保持 26.0.1；API26 才有的 `uiMaterial` / `ImmersiveMaterial` / `Toggle.systemMaterial` 不再放在字段初始化器里，改为运行时检查 `deviceInfo.sdkApiVersion >= 26` 且 `isImmersiveMaterialSupported()` 后初始化，旧系统代码/拆分/实时视图切换走普通圆角实色胶囊回退，避免启动崩溃；`productModelAlias`（API14+）在低版本返回空串。功能同 1.3.0（原生 ArkTS 模板中心 2.0 + 原生项目版本快照 + 结构化补丁冲突卡片）；测试 73/73；模拟器 API26 安装启动验证通过。旧 1.3.0 产物留档。
+>
 > 1.3.0：**模板中心 2.0（原生 ArkTS）+ 原生项目版本快照**。① 4 套新原创离线响应式模板（个人作品集 portfolio / 个人简历 resume / 产品定价 pricing / 活动邀请页 event），连同 blank、landing 共 6 套；新增原生 ArkUI `TemplateCenter`（分类筛选、搜索、预览图、教学要点、项目命名并创建），模板正文在 rawfile/webide/templates/，目录/教学元数据在 `ets/templates/TemplateCatalog.ets`，`WebStudioService` 直接读取 rawfile 写入项目；Web 新项目对话框和文件菜单可打开。② 原生 ArkTS `ProjectVault` + `SnapshotCenter`：离线保存项目文本文件版本快照（最多20个/项目，8MB上限），原生行级 LCS diff 对比当前、变更文件与增删行预览，一键恢复（写回/删除快照外文本；二进制/依赖目录保持不动）；删除项目/移除外部项目同步清理快照；文件菜单→项目版本快照（原生 ArkTS）打开。③ 离线 Git 补丁应用结果改为结构化卡片：已写回文件列表、冲突文件+原因、处理提示；另含备份提醒。测试 72/72，模拟器实测模板中心/快照对比/恢复；权限仍仅 FILE_ACCESS_PERSIST 无 INTERNET。
 >
 >

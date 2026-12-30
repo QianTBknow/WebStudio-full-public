@@ -1,7 +1,7 @@
 import { webview } from '@kit.ArkWeb';
 import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { BusinessError } from '@kit.BasicServicesKit';
+import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
 import { display, KeyboardAvoidMode, window, uiMaterial, curves } from '@kit.ArkUI';
 import { WebStudioService } from '../service/WebStudioService';
 import { PreviewScheme } from '../service/PreviewScheme';
@@ -94,11 +94,8 @@ struct Index {
   private splashStartedAt: number = 0;
   private splashDismissScheduled: boolean = false;
   private splashDismissing: boolean = false;
-  private modeMaterial: uiMaterial.ImmersiveMaterial = new uiMaterial.ImmersiveMaterial({
-    style: uiMaterial.ImmersiveStyle.THIN,
-    interactive: true,
-    lightEffect: {}
-  });
+  @State useNativeMaterial: boolean = false;
+  private modeMaterial: uiMaterial.ImmersiveMaterial | null = null;
 
   aboutToAppear(): void {
     const ctx = getContext(this) as common.UIAbilityContext;
@@ -121,15 +118,40 @@ struct Index {
     }
     this.setupKeyboardListener(ctx);
     this.setupDisplayListeners();
+    this.initModeMaterial();
+    this.scheduleSplashAnimation();
+  }
+
+  /**
+   * 沉浸光感（uiMaterial / Toggle.systemMaterial）从 API 26 才提供。
+   * 该 API 在兼容的旧系统中不存在，不能放进字段初始化器，否则应用启动即崩溃；
+   * 老系统自动走普通实色按钮回退，保持代码/拆分/实时视图切换可用。
+   */
+  private initModeMaterial(): void {
+    if (deviceInfo.sdkApiVersion < 26) {
+      this.useNativeMaterial = false;
+      hilog.info(DOMAIN, TAG, 'uiMaterial skipped: device API %{public}d < 26', deviceInfo.sdkApiVersion);
+      return;
+    }
     try {
       const materialInfo = uiMaterial.getMaterialInfo();
+      const supported = uiMaterial.isImmersiveMaterialSupported();
       hilog.info(DOMAIN, TAG, 'uiMaterial state=%{public}d supported=%{public}s',
-        materialInfo.state, uiMaterial.isImmersiveMaterialSupported().toString());
+        materialInfo.state, supported.toString());
+      if (supported) {
+        this.modeMaterial = new uiMaterial.ImmersiveMaterial({
+          style: uiMaterial.ImmersiveStyle.THIN,
+          interactive: true,
+          lightEffect: {}
+        });
+        this.useNativeMaterial = true;
+      }
     } catch (e) {
       const err = e as BusinessError;
+      this.useNativeMaterial = false;
+      this.modeMaterial = null;
       hilog.warn(DOMAIN, TAG, 'uiMaterial info failed: %{public}s', JSON.stringify(err));
     }
-    this.scheduleSplashAnimation();
   }
 
   aboutToDisappear(): void {
@@ -767,7 +789,7 @@ struct Index {
         .hitTestBehavior(HitTestMode.Block)
       }
 
-      if (this.modeBarVisible) {
+      if (this.modeBarVisible && this.useNativeMaterial) {
         // Toggle 自带内边距会压窄文字：Toggle 只负责官方光感和点击，文字用 Stack 叠在上层居中；
         // 三个按钮宽度按 Web 侧实际按钮宽度分配（见 applyModeBarMessage），避免“实时视图”换行或被裁切。
         Row({ space: 2 }) {
@@ -776,7 +798,7 @@ struct Index {
               .width('100%')
               .height('100%')
               .padding(0)
-              .systemMaterial(this.modeMaterial)
+              .systemMaterial(this.modeMaterial as uiMaterial.ImmersiveMaterial)
               .accessibilityText('代码')
               .onChange((isOn: boolean) => {
                 if (isOn) {
@@ -803,7 +825,7 @@ struct Index {
               .width('100%')
               .height('100%')
               .padding(0)
-              .systemMaterial(this.modeMaterial)
+              .systemMaterial(this.modeMaterial as uiMaterial.ImmersiveMaterial)
               .accessibilityText('拆分')
               .onChange((isOn: boolean) => {
                 if (isOn) {
@@ -830,7 +852,7 @@ struct Index {
               .width('100%')
               .height('100%')
               .padding(0)
-              .systemMaterial(this.modeMaterial)
+              .systemMaterial(this.modeMaterial as uiMaterial.ImmersiveMaterial)
               .accessibilityText('实时视图')
               .onChange((isOn: boolean) => {
                 if (isOn) {
@@ -857,6 +879,33 @@ struct Index {
         .height(this.modeBarH)
         .zIndex(20)
         .animation({ duration: 360, curve: 'ease-in-out' })
+      }
+
+      // 旧系统（API < 26）的代码/拆分/实时视图切换：普通圆角实色胶囊，不使用 uiMaterial。
+      if (this.modeBarVisible && !this.useNativeMaterial) {
+        Row({ space: 2 }) {
+          ForEach(['代码', '拆分', '实时视图'], (label: string, index: number) => {
+            Text(label)
+              .fontSize(this.modeFontSize)
+              .maxLines(1)
+              .fontWeight(this.modeIndex === index ? FontWeight.Bold : FontWeight.Regular)
+              .textAlign(TextAlign.Center)
+              .fontColor(this.modeIndex === index ? '#FFFFFF' : (this.themeDark ? '#E6E9EF' : '#1C2230'))
+              .backgroundColor(this.modeIndex === index ? '#2563EB' : (this.themeDark ? '#1E222B' : '#FFFFFF'))
+              .height('100%')
+              .layoutWeight(this.modeWeights[index])
+              .onClick(() => this.switchMode(index))
+          }, (label: string, index: number) => label + index.toString())
+        }
+        .position({ x: this.modeBarX, y: this.modeBarY })
+        .width(this.modeBarW)
+        .height(this.modeBarH)
+        .padding(2)
+        .borderRadius(Math.min(16, this.modeBarH / 2))
+        .backgroundColor(this.themeDark ? '#1E222B' : '#FFFFFF')
+        .border({ width: 1, color: this.themeDark ? '#334155' : '#CBD5E1' })
+        .clip(true)
+        .zIndex(20)
       }
 
       // 代码输入浮窗打开时，把插入快捷键和分类切换都上移，悬浮为沉浸光感快捷胶囊。

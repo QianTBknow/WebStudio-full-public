@@ -606,7 +606,7 @@ test('原子保存：同目录临时文件 + fsync + rename，失败时安全回
   assert.ok(svc.includes('fs.unlinkSync(tempPath)'));
   assert.ok(svc.includes("name.startsWith('.ws-save-')"));
   assert.ok(svc.includes('fs.fsyncSync(file.fd)'));
-  assert.ok(svc.includes("version: '1.3.0'"));
+  assert.ok(svc.includes("version: '1.3.1'"));
 });
 
 test('基础语法检查：HTML 标签/注释、CSS 花括号、普通 JS 语法与跳过范围', () => {
@@ -896,4 +896,21 @@ test('版本快照（原生 ArkTS）：ProjectVault 持久化/对比/恢复、�
   assert.ok(app.includes('const renderReview = (result) =>') && app.includes('renderReview(result)'));
   assert.ok(app.includes('patch-conflict-card') && app.includes('patch-conflict-path') && app.includes('patch-conflict-reason'));
   assert.ok(css.includes('.patch-review') && css.includes('.patch-conflict-card') && css.includes('.patch-review-note'));
+});
+
+test('低版本系统兼容：compatibleSdkVersion 5.0.0(12) 且 API26 沉浸光感有运行时回退', () => {
+  const root = new URL('../', import.meta.url);
+  const profile = readFileSync(new URL('build-profile.json5', root), 'utf8');
+  assert.ok(profile.includes('"compatibleSdkVersion": "5.0.0(12)"'));
+  assert.ok(profile.includes('"targetSdkVersion": "26.0.1"'));
+  const idx = readFileSync(new URL('entry/src/main/ets/pages/Index.ets', root), 'utf8');
+  // 字段初始化器不能调用 API26 才存在的构造函数，否则旧系统启动即崩。
+  assert.ok(idx.includes('private modeMaterial: uiMaterial.ImmersiveMaterial | null = null;'));
+  assert.ok(!/private modeMaterial: uiMaterial\.ImmersiveMaterial = new uiMaterial\.ImmersiveMaterial/.test(idx));
+  assert.ok(idx.includes('deviceInfo.sdkApiVersion < 26'));
+  assert.ok(idx.includes('if (this.modeBarVisible && this.useNativeMaterial)'));
+  assert.ok(idx.includes('if (this.modeBarVisible && !this.useNativeMaterial)'));
+  assert.ok(idx.includes('@State useNativeMaterial: boolean = false'));
+  const svc = readFileSync(new URL('entry/src/main/ets/service/WebStudioService.ets', root), 'utf8');
+  assert.ok(svc.includes("deviceInfo.sdkApiVersion >= 14 ? deviceInfo.productModelAlias : ''"));
 });

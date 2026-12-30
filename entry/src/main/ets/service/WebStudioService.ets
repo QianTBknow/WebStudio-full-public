@@ -421,7 +421,7 @@ export class WebStudioService {
     const info: AppInfo = {
       filesDir: ctx.filesDir,
       cacheDir: ctx.cacheDir,
-    version: '1.3.0',
+    version: '1.3.1',
       canPickFolder: canIUse('SystemCapability.FileManagement.UserFileService.FolderSelection')
     };
     return info;
@@ -437,7 +437,7 @@ export class WebStudioService {
     profile.deviceType = deviceInfo.deviceType;
     profile.marketName = deviceInfo.marketName;
     profile.productModel = deviceInfo.productModel;
-    profile.productModelAlias = deviceInfo.productModelAlias;
+    profile.productModelAlias = deviceInfo.sdkApiVersion >= 14 ? deviceInfo.productModelAlias : '';
     profile.foldAngles = this.foldAngles;
     try {
       profile.foldable = display.isFoldable();
