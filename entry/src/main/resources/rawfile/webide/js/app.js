@@ -5501,7 +5501,7 @@ const MENUS = {
   ],
   help: [
     { label: '设置…', action: () => openSettingsDialog() },
-    { label: '关于垒页台WebPro', action: () => toast('垒页台WebPro 1.2.1 · 鸿蒙上的网页设计工作台') },
+    { label: '关于垒页台WebPro', action: () => toast('垒页台WebPro 1.2.2 · 鸿蒙上的网页设计工作台') },
     { label: '隐私政策', action: () => showLegalDocument('privacy') },
     { label: '用户协议', action: () => showLegalDocument('terms') },
     { label: '开源许可', action: () => openLicenseDialog() }
@@ -5820,7 +5820,7 @@ async function openSettingsDialog() {
   aboutRow.className = 'settings-row';
   const aboutText = document.createElement('div');
   aboutText.className = 'settings-text';
-  aboutText.innerHTML = '<div class="settings-name">垒页台WebPro 1.2.1（离线版）</div><div class="settings-hint">鸿蒙上的网页设计工作台 · com.leiyetai.webpro</div>';
+  aboutText.innerHTML = '<div class="settings-name">垒页台WebPro 1.2.2（离线版）</div><div class="settings-hint">鸿蒙上的网页设计工作台 · com.leiyetai.webpro</div>';
   aboutRow.appendChild(aboutText);
   secAbout.appendChild(aboutRow);
 

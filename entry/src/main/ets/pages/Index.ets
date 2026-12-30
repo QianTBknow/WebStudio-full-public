@@ -2,7 +2,7 @@ import { webview } from '@kit.ArkWeb';
 import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { display, KeyboardAvoidMode, window, uiMaterial } from '@kit.ArkUI';
+import { display, KeyboardAvoidMode, window, uiMaterial, curves } from '@kit.ArkUI';
 import { WebStudioService } from '../service/WebStudioService';
 import { PreviewScheme } from '../service/PreviewScheme';
 
@@ -52,6 +52,35 @@ struct Index {
   @State shortcutTabLabels: string[] = [];
   @State shortcutActiveTab: string = '';
   @State themeDark: boolean = true;
+  @State splashVisible: boolean = true;
+  @State webMounted: boolean = false;
+  @State splashOverlayOpacity: number = 1;
+  @State splashGlowOpacity: number = 0;
+  @State splashGlowScale: number = 0.72;
+  @State splashTileOpacity: number = 0;
+  @State splashTileScale: number = 0.80;
+  @State splashBottomOpacity: number = 0;
+  @State splashBottomY: number = 28;
+  @State splashBottomScale: number = 0.72;
+  @State splashBottomRotate: number = 8;
+  @State splashMidOpacity: number = 0;
+  @State splashMidX: number = 24;
+  @State splashMidY: number = 8;
+  @State splashMidScale: number = 0.78;
+  @State splashMidRotate: number = -8;
+  @State splashTopOpacity: number = 0;
+  @State splashTopY: number = -24;
+  @State splashTopX: number = -8;
+  @State splashTopScale: number = 0.80;
+  @State splashTopRotate: number = 6;
+  @State splashPagesOpacity: number = 1;
+  @State splashRealOpacity: number = 0;
+  @State splashTitleOpacity: number = 0;
+  @State splashTitleY: number = 10;
+  private splashTimers: number[] = [];
+  private splashStartedAt: number = 0;
+  private splashDismissScheduled: boolean = false;
+  private splashDismissing: boolean = false;
   private modeMaterial: uiMaterial.ImmersiveMaterial = new uiMaterial.ImmersiveMaterial({
     style: uiMaterial.ImmersiveStyle.THIN,
     interactive: true,
@@ -87,9 +116,11 @@ struct Index {
       const err = e as BusinessError;
       hilog.warn(DOMAIN, TAG, 'uiMaterial info failed: %{public}s', JSON.stringify(err));
     }
+    this.scheduleSplashAnimation();
   }
 
   aboutToDisappear(): void {
+    this.clearSplashTimers();
     if (this.mainWindow !== null && this.keyboardCallback !== null) {
       try {
         this.mainWindow.off('keyboardHeightChange', this.keyboardCallback);
@@ -346,9 +377,123 @@ struct Index {
     }
   }
 
+  /** 冷启动动效：圆角黑色图标先浮现，三张玻璃页面依次弹入，再交叉淡入真实图标与品牌文字。 */
+  private scheduleSplashAnimation(): void {
+    this.splashStartedAt = Date.now();
+    this.splashTimers.push(setTimeout(() => {
+      if (!this.splashVisible) {
+        return;
+      }
+      this.getUIContext().animateTo({ duration: 640, curve: curves.springMotion(0.58, 0.76) }, () => {
+        this.splashGlowOpacity = 0.80;
+        this.splashGlowScale = 1;
+        this.splashTileOpacity = 1;
+        this.splashTileScale = 1;
+      });
+    }, 70));
+    this.splashTimers.push(setTimeout(() => {
+      if (!this.splashVisible) {
+        return;
+      }
+      this.getUIContext().animateTo({ duration: 760, curve: curves.springMotion(0.52, 0.66) }, () => {
+        this.splashBottomOpacity = 1;
+        this.splashBottomY = 0;
+        this.splashBottomScale = 1;
+        this.splashBottomRotate = 0;
+      });
+    }, 210));
+    this.splashTimers.push(setTimeout(() => {
+      if (!this.splashVisible) {
+        return;
+      }
+      this.getUIContext().animateTo({ duration: 760, curve: curves.springMotion(0.54, 0.66) }, () => {
+        this.splashMidOpacity = 1;
+        this.splashMidX = 0;
+        this.splashMidY = 0;
+        this.splashMidScale = 1;
+        this.splashMidRotate = 0;
+      });
+    }, 315));
+    this.splashTimers.push(setTimeout(() => {
+      if (!this.splashVisible) {
+        return;
+      }
+      this.getUIContext().animateTo({ duration: 760, curve: curves.springMotion(0.56, 0.64) }, () => {
+        this.splashTopOpacity = 1;
+        this.splashTopX = 0;
+        this.splashTopY = 0;
+        this.splashTopScale = 1;
+        this.splashTopRotate = 0;
+      });
+    }, 420));
+    this.splashTimers.push(setTimeout(() => {
+      if (!this.splashVisible) {
+        return;
+      }
+      this.getUIContext().animateTo({ duration: 520, curve: curves.springMotion(0.50, 0.80) }, () => {
+        this.splashTitleOpacity = 1;
+        this.splashTitleY = 0;
+      });
+    }, 780));
+    this.splashTimers.push(setTimeout(() => {
+      if (!this.splashVisible) {
+        return;
+      }
+      // 动画收束后与真实图标无缝交叉淡化，避免合成页面的高光与最终图标有细微差异。
+      this.getUIContext().animateTo({ duration: 360, curve: 'ease-in-out' }, () => {
+        this.splashRealOpacity = 1;
+        this.splashPagesOpacity = 0;
+      });
+    }, 1260));
+    // 先让 ArkUI 首帧完整播放无 WebView 的启动动效；随后才创建 WebView，
+    // 避免 WebView 首次初始化阻塞主线程把动画吞掉。
+    this.splashTimers.push(setTimeout(() => {
+      if (this.splashVisible) {
+        this.webMounted = true;
+      }
+    }, 1360));
+  }
+
+  private scheduleSplashDismiss(): void {
+    if (!this.splashVisible || this.splashDismissScheduled) {
+      return;
+    }
+    this.splashDismissScheduled = true;
+    const elapsed = this.splashStartedAt > 0 ? Date.now() - this.splashStartedAt : 0;
+    const remaining = Math.max(0, 1700 - elapsed);
+    this.splashTimers.push(setTimeout(() => {
+      this.dismissSplash();
+    }, remaining));
+  }
+
+  private dismissSplash(): void {
+    if (!this.splashVisible || this.splashDismissing) {
+      return;
+    }
+    this.splashDismissing = true;
+    try {
+      this.getUIContext().animateTo({ duration: 380, curve: 'ease-out' }, () => {
+        this.splashOverlayOpacity = 0;
+      });
+    } catch (e) {
+      this.splashOverlayOpacity = 0;
+    }
+    this.splashTimers.push(setTimeout(() => {
+      this.splashVisible = false;
+    }, 390));
+  }
+
+  private clearSplashTimers(): void {
+    for (const id of this.splashTimers) {
+      clearTimeout(id);
+    }
+    this.splashTimers = [];
+  }
+
   build() {
     Stack() {
-      Web({ src: 'app://site/ide/index.html', controller: this.controller })
+      if (this.webMounted) {
+        Web({ src: 'app://site/ide/index.html', controller: this.controller })
         .javaScriptAccess(true)
         .domStorageAccess(true)
         .fileAccess(true)
@@ -418,21 +563,128 @@ struct Index {
         })
         .onPageEnd(() => {
           this.loaded = true;
+          this.scheduleSplashDismiss();
           this.pushKeyboardHeight();
           this.pushDeviceProfile();
         })
-        .width('100%')
-        .height('100%')
+          .width('100%')
+          .height('100%')
+      }
 
-      if (!this.loaded) {
-        Column({ space: 12 }) {
-          LoadingProgress().width(48).height(48).color('#4c8dff')
-          Text('垒页台WebPro 正在启动...').fontSize(14).fontColor('#666')
+      if (this.splashVisible) {
+        Stack() {
+          Column()
+            .width('100%')
+            .height('100%')
+            .linearGradient({
+              angle: 165,
+              colors: [
+                ['#111D3B', 0],
+                ['#080D1C', 0.48],
+                ['#03050B', 1]
+              ]
+            })
+          Column() {
+            Stack() {
+              Image($r('app.media.splash_glow'))
+                .width(238)
+                .height(238)
+                .objectFit(ImageFit.Contain)
+                .opacity(this.splashGlowOpacity)
+                .scale({ x: this.splashGlowScale, y: this.splashGlowScale })
+                .animation({ duration: 760, curve: curves.springMotion(0.58, 0.76) })
+
+              // 圆角黑色图标：三张玻璃页面依次从不同方向弹入，随后与真实图标交叉淡化。
+              Stack() {
+                Stack() {
+                  Image($r('app.media.splash_page_bottom'))
+                    .width('100%')
+                    .height('100%')
+                    .objectFit(ImageFit.Contain)
+                    .opacity(this.splashBottomOpacity)
+                    .scale({ x: this.splashBottomScale, y: this.splashBottomScale })
+                    .rotate({ angle: this.splashBottomRotate })
+                    .translate({ x: 0, y: this.splashBottomY })
+                    .animation({ duration: 760, curve: curves.springMotion(0.52, 0.66) })
+                  Image($r('app.media.splash_page_mid'))
+                    .width('100%')
+                    .height('100%')
+                    .objectFit(ImageFit.Contain)
+                    .opacity(this.splashMidOpacity)
+                    .scale({ x: this.splashMidScale, y: this.splashMidScale })
+                    .rotate({ angle: this.splashMidRotate })
+                    .translate({ x: this.splashMidX, y: this.splashMidY })
+                    .animation({ duration: 760, curve: curves.springMotion(0.54, 0.66) })
+                  Image($r('app.media.splash_page_top'))
+                    .width('100%')
+                    .height('100%')
+                    .objectFit(ImageFit.Contain)
+                    .opacity(this.splashTopOpacity)
+                    .scale({ x: this.splashTopScale, y: this.splashTopScale })
+                    .rotate({ angle: this.splashTopRotate })
+                    .translate({ x: this.splashTopX, y: this.splashTopY })
+                    .animation({ duration: 760, curve: curves.springMotion(0.56, 0.64) })
+                }
+                .width('100%')
+                .height('100%')
+                .opacity(this.splashPagesOpacity)
+                .animation({ duration: 360, curve: 'ease-in-out' })
+
+                Image($r('app.media.foreground_glass_color'))
+                  .width('100%')
+                  .height('100%')
+                  .objectFit(ImageFit.Contain)
+                  .opacity(this.splashRealOpacity)
+                  .animation({ duration: 360, curve: 'ease-in-out' })
+              }
+              .width(120)
+              .height(120)
+              .borderRadius(30)
+              .clip(true)
+              .linearGradient({
+                angle: 145,
+                colors: [
+                  ['#1A263E', 0],
+                  ['#080B15', 0.46],
+                  ['#010205', 1]
+                ]
+              })
+              .border({ width: 1, color: '#2EFFFFFF' })
+              .opacity(this.splashTileOpacity)
+              .scale({ x: this.splashTileScale, y: this.splashTileScale })
+              .animation({ duration: 640, curve: curves.springMotion(0.58, 0.76) })
+              .shadow({ radius: 32, color: '#553E63FF', offsetX: 0, offsetY: 14 })
+            }
+            .width(248)
+            .height(248)
+
+            Column({ space: 9 }) {
+              Text('垒页台WebPro')
+                .fontSize(26)
+                .fontWeight(FontWeight.Medium)
+                .fontColor('#F7FAFF')
+                .letterSpacing(1.4)
+              Text('离线网页设计工作台')
+                .fontSize(12)
+                .fontColor('#92A2C2')
+                .letterSpacing(2.6)
+            }
+            .alignItems(HorizontalAlign.Center)
+            .opacity(this.splashTitleOpacity)
+            .translate({ x: 0, y: this.splashTitleY })
+            .animation({ duration: 520, curve: curves.springMotion(0.50, 0.80) })
+          }
+          .width('100%')
+          .height('100%')
+          .justifyContent(FlexAlign.Center)
+          .alignItems(HorizontalAlign.Center)
+          .padding({ bottom: 8 })
         }
-        .justifyContent(FlexAlign.Center)
         .width('100%')
         .height('100%')
-        .backgroundColor('#ffffff')
+        .opacity(this.splashOverlayOpacity)
+        .zIndex(100)
+        .hitTestBehavior(HitTestMode.Block)
       }
 
       if (this.modeBarVisible) {

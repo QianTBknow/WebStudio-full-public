@@ -606,7 +606,7 @@ test('原子保存：同目录临时文件 + fsync + rename，失败时安全回
   assert.ok(svc.includes('fs.unlinkSync(tempPath)'));
   assert.ok(svc.includes("name.startsWith('.ws-save-')"));
   assert.ok(svc.includes('fs.fsyncSync(file.fd)'));
-  assert.ok(svc.includes("version: '1.2.1'"));
+  assert.ok(svc.includes("version: '1.2.2'"));
 });
 
 test('基础语法检查：HTML 标签/注释、CSS 花括号、普通 JS 语法与跳过范围', () => {
@@ -766,4 +766,38 @@ test('离线补丁同步 UI/原生基线接入：同步对话框、沙箱基线�
   assert.ok(privacy.includes('同步基线'));
   assert.ok(existsSync(new URL('resources/rawfile/webide/vendor/jsdiff/diff.js', root)));
   assert.ok(existsSync(new URL('resources/rawfile/webide/vendor/jsdiff/LICENSE', root)));
+});
+
+test('冷启动页：圆角深色 startIcon、三张玻璃页面依次弹入、真实图标交叉淡入与延迟挂载 WebView', () => {
+  const root = new URL('../entry/src/main/', import.meta.url);
+  const idx = readFileSync(new URL('ets/pages/Index.ets', root), 'utf8');
+  const baseColor = JSON.parse(readFileSync(new URL('resources/base/element/color.json', root), 'utf8'));
+  const darkColor = JSON.parse(readFileSync(new URL('resources/dark/element/color.json', root), 'utf8'));
+  assert.equal(baseColor.color.find((c) => c.name === 'start_window_background').value, '#070B16');
+  assert.equal(darkColor.color.find((c) => c.name === 'start_window_background').value, '#070B16');
+  const startIcon = readFileSync(new URL('resources/base/media/startIcon.png', root));
+  assert.equal(startIcon.toString('ascii', 1, 4), 'PNG');
+  assert.equal(startIcon.readUInt32BE(16), 288);
+  assert.equal(startIcon.readUInt32BE(20), 288);
+  assert.equal(startIcon[25], 6, 'startIcon must be RGBA with transparent rounded corners');
+  for (const name of ['splash_page_bottom.png', 'splash_page_mid.png', 'splash_page_top.png', 'splash_glow.png']) {
+    const p = readFileSync(new URL('resources/base/media/' + name, root));
+    assert.equal(p.toString('ascii', 1, 4), 'PNG');
+    assert.equal(p.readUInt32BE(16), 512, name + ' width');
+    assert.equal(p[25], 6, name + ' RGBA');
+  }
+  assert.ok(idx.includes('@State splashVisible'));
+  assert.ok(idx.includes('@State webMounted'));
+  assert.ok(idx.includes('private scheduleSplashAnimation'));
+  assert.ok(idx.includes('curves.springMotion'));
+  assert.ok(idx.includes("if (this.webMounted)"));
+  assert.ok(idx.includes("app.media.splash_page_bottom"));
+  assert.ok(idx.includes("app.media.splash_page_mid"));
+  assert.ok(idx.includes("app.media.splash_page_top"));
+  assert.ok(idx.includes("app.media.foreground_glass_color"));
+  assert.ok(idx.includes('this.splashRealOpacity = 1'));
+  assert.ok(idx.includes('this.splashPagesOpacity = 0'));
+  assert.ok(idx.includes('this.webMounted = true'));
+  assert.ok(idx.indexOf('this.webMounted = true') > idx.indexOf('private scheduleSplashAnimation'));
+  assert.ok(idx.includes("this.scheduleSplashDismiss()"));
 });
