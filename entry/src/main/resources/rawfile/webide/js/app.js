@@ -89,6 +89,9 @@ let guideState = null;
 let guideVisible = false;
 let guideBusy = false;
 let guideWelcomeModalOpen = false;
+let guidePreparedStep = '';
+let guideLayoutTimer = null;
+let guideSpotlightRect = null;
 let componentDrag = null;
 let componentDragEndedAt = 0;
 const PRIVACY_CONSENT_VERSION = '2026-12-29';
@@ -2365,6 +2368,7 @@ function loadGuideForCurrentProject() {
   guideState = null;
   if (!state.project) {
     if (guideVisible) {
+      guidePreparedStep = '';
       renderGuidePanel();
     }
     return;
@@ -2384,6 +2388,7 @@ function loadGuideForCurrentProject() {
   }
   saveGuideState();
   if (guideVisible) {
+    guidePreparedStep = '';
     renderGuidePanel();
   }
 }
@@ -2420,136 +2425,512 @@ function skipGuideOptional(stepId) {
   }
 }
 
-function renderGuidePanel() {
-  const body = $('guide-body');
-  if (!body) {
-    return;
+function buildGuideDemo(stepId) {
+  const demo = document.createElement('div');
+  demo.className = 'guide-demo guide-demo-' + stepId;
+  demo.setAttribute('aria-hidden', 'true');
+  if (stepId === 'template') {
+    demo.innerHTML = '<div class="demo-cards"><i class="demo-card c1"><b></b><b></b><b></b></i><i class="demo-card c2"><b></b><b></b></i><i class="demo-card c3"><b></b><b></b><b></b></i></div>';
+  } else if (stepId === 'text') {
+    demo.innerHTML = '<div class="demo-edit"><span class="demo-edit-label">Aa</span><span class="demo-edit-text">把这里改成你的文字</span><span class="demo-caret"></span></div>';
+  } else if (stepId === 'color') {
+    demo.innerHTML = '<div class="demo-palette"><i class="demo-dot d1"></i><i class="demo-dot d2"></i><i class="demo-dot d3"></i><i class="demo-dot d4"></i><span class="demo-brush"></span></div>';
+  } else if (stepId === 'image') {
+    demo.innerHTML = '<div class="demo-photo"><i class="demo-sun"></i><i class="demo-mountain m1"></i><i class="demo-mountain m2"></i></div><span class="demo-photo-arrow">↻</span>';
+  } else if (stepId === 'preview') {
+    demo.innerHTML = '<div class="demo-browser"><span class="demo-window-dots"><i></i><i></i><i></i></span><i class="demo-scan"></i><i class="demo-line l1"></i><i class="demo-line l2"></i><i class="demo-line l3"></i><i class="demo-block"></i></div>';
+  } else if (stepId === 'export') {
+    demo.innerHTML = '<div class="demo-checks"><span class="demo-check" style="--d:0s">✓ 图片</span><span class="demo-check" style="--d:.22s">✓ 链接</span><span class="demo-check" style="--d:.44s">✓ 标题</span><span class="demo-zip">ZIP</span></div>';
   }
-  const progress = $('guide-progress');
-  const temp = getTemplateGuide(guideState ? (guideState.template || (state.project && state.project.template) || '') : '');
-  body.innerHTML = '';
-  if (!guideState) {
-    body.appendChild(document.createTextNode('打开或新建一个项目后开始引导。'));
-    if (progress) progress.textContent = '0 / ' + GUIDE_STEPS.length;
-    return;
-  }
-  const completed = guideCompletedCount(guideState);
-  if (progress) {
-    progress.textContent = completed + ' / ' + GUIDE_STEPS.length;
-  }
-  const intro = document.createElement('div');
-  intro.className = 'guide-template-tip';
-  const introTitle = document.createElement('div');
-  introTitle.className = 'guide-template-name';
-  introTitle.textContent = '模板小贴士 · ' + temp.name;
-  const introText = document.createElement('div');
-  introText.className = 'guide-template-text';
-  introText.textContent = temp.tip;
-  intro.appendChild(introTitle);
-  intro.appendChild(introText);
-  body.appendChild(intro);
+  return demo;
+}
 
-  const current = nextIncompleteStep(guideState);
-  for (let i = 0; i < GUIDE_STEPS.length; i++) {
-    const step = GUIDE_STEPS[i];
-    const done = guideState.done && guideState.done[step.id] === true;
-    const skipped = guideState.skipped && guideState.skipped[step.id] === true;
-    const isCurrent = step.id === current;
-    const card = document.createElement('div');
-    card.className = 'guide-step' + (done ? ' done' : '') + (isCurrent ? ' current' : '') + (skipped ? ' skipped' : '');
-    const head = document.createElement('div');
-    head.className = 'guide-step-head';
-    const num = document.createElement('span');
-    num.className = 'guide-step-num';
-    num.textContent = done || skipped ? '✓' : String(i + 1);
-    const title = document.createElement('span');
-    title.className = 'guide-step-title';
-    title.textContent = step.title;
-    if (step.optional) {
-      const badge = document.createElement('span');
-      badge.className = 'guide-optional';
-      badge.textContent = '可选';
-      title.appendChild(badge);
-    }
-    head.appendChild(num);
-    head.appendChild(title);
-    card.appendChild(head);
-    if (isCurrent && !guideIsComplete(guideState)) {
-      const desc = document.createElement('div');
-      desc.className = 'guide-step-desc';
-      desc.textContent = step.desc;
-      card.appendChild(desc);
-      if (step.id === 'color') {
-        const swatches = document.createElement('div');
-        swatches.className = 'guide-swatches';
-        for (const p of PALETTE_PRESETS) {
-          const b = document.createElement('button');
-          b.type = 'button';
-          b.className = 'ws-swatch ws-swatch-lg' + (projectThemeColor && projectThemeColor.toLowerCase() === p.color.toLowerCase() ? ' active' : '');
-          b.style.backgroundColor = p.color;
-          b.title = p.name + ' ' + p.color;
-          b.setAttribute('aria-label', '把整页主色换成' + p.name);
-          b.addEventListener('click', () => applyProjectThemeColor(p.color));
-          swatches.appendChild(b);
-        }
-        card.appendChild(swatches);
-        const hint = document.createElement('div');
-        hint.className = 'guide-step-hint';
-        hint.textContent = projectThemeColor
-          ? ('当前项目主色 ' + projectThemeColor + '，点色块即可整页更换，可在属性面板撤销。')
-          : '正在分析页面主色…如果没识别到，选中元素后可在属性面板单独换色。';
-        card.appendChild(hint);
-      }
-      const actions = document.createElement('div');
-      actions.className = 'guide-actions';
-      const go = document.createElement('button');
-      go.type = 'button';
-      go.className = 'guide-action-btn primary';
-      go.textContent = step.action;
-      go.addEventListener('click', () => runGuideAction(step.id));
-      actions.appendChild(go);
-      if (step.optional) {
-        const skip = document.createElement('button');
-        skip.type = 'button';
-        skip.className = 'guide-action-btn';
-        skip.textContent = '跳过这一步';
-        skip.addEventListener('click', () => skipGuideOptional(step.id));
-        actions.appendChild(skip);
-      }
-      card.appendChild(actions);
-    }
-    body.appendChild(card);
+function guideClamp(value, min, max) {
+  if (max < min) {
+    return min;
   }
-  if (guideIsComplete(guideState)) {
-    const done = document.createElement('div');
-    done.className = 'guide-complete';
-    done.textContent = '🎉 完成！你已经走过「选模板 → 改文字 → 换主色 → 换图片 → 预览 → 导出」。可以继续自由修改，也可以从菜单「帮助 → 重新开始新手引导」再练一次。';
-    body.appendChild(done);
+  return Math.max(min, Math.min(max, value));
+}
+
+function guideRectOfElement(el, clipToFullViewport) {
+  if (!el || typeof el.getBoundingClientRect !== 'function') {
+    return null;
+  }
+  const r = el.getBoundingClientRect();
+  if (r.width < 8 || r.height < 8) {
+    return null;
+  }
+  if (clipToFullViewport === false) {
+    return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+  }
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const left = Math.max(0, r.left);
+  const top = Math.max(0, r.top);
+  const right = Math.min(vw, r.right);
+  const bottom = Math.min(vh, r.bottom);
+  if (right - left < 8 || bottom - top < 8) {
+    return null;
+  }
+  return { left, top, right, bottom, width: right - left, height: bottom - top };
+}
+
+function visibleGuideTarget(selector) {
+  const nodes = Array.from(document.querySelectorAll(selector));
+  for (const el of nodes) {
+    const rect = guideRectOfElement(el, true);
+    if (rect && rect.width > 8 && rect.height > 8) {
+      return rect;
+    }
+  }
+  return null;
+}
+
+function guidePreviewElementRect() {
+  const iframe = $('preview');
+  const project = state.project;
+  if (!iframe || !project) {
+    return null;
+  }
+  const id = state.selectedId;
+  if (!id) {
+    return null;
+  }
+  let el = null;
+  try {
+    el = getPreviewElement(id);
+  } catch (e) {
+    return null;
+  }
+  if (!el) {
+    return null;
+  }
+  const fr = iframe.getBoundingClientRect();
+  const er = el.getBoundingClientRect();
+  const iw = (iframe.contentWindow && iframe.contentWindow.innerWidth) || iframe.clientWidth || 1;
+  const ih = (iframe.contentWindow && iframe.contentWindow.innerHeight) || iframe.clientHeight || 1;
+  if (!iw || !ih || !fr.width || !fr.height) {
+    return null;
+  }
+  const sx = fr.width / iw;
+  const sy = fr.height / ih;
+  const raw = {
+    left: fr.left + er.left * sx, top: fr.top + er.top * sy,
+    right: fr.left + er.right * sx, bottom: fr.top + er.bottom * sy
+  };
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const left = Math.max(0, raw.left);
+  const top = Math.max(0, raw.top);
+  const right = Math.min(vw, raw.right);
+  const bottom = Math.min(vh, raw.bottom);
+  if (right - left < 8 || bottom - top < 8) {
+    return null;
+  }
+  return { left, top, right, bottom, width: right - left, height: bottom - top };
+}
+
+function getGuideTargetRect(stepId) {
+  if (!stepId) {
+    return null;
+  }
+  if (stepId === 'text') {
+    return guidePreviewElementRect();
+  }
+  if (stepId === 'color') {
+    return visibleGuideTarget('.quick-theme');
+  }
+  if (stepId === 'image') {
+    return visibleGuideTarget('.prop-pick-btn');
+  }
+  if (stepId === 'preview') {
+    return visibleGuideTarget('#btn-refresh') || visibleGuideTarget('#preview-toolbar');
+  }
+  if (stepId === 'export') {
+    return visibleGuideTarget('#btn-export');
+  }
+  return null;
+}
+
+/** 根据实际目标位置动态摆放气泡和聚光圈，适配横屏/竖屏/手机/宽屏不同布局。 */
+function positionGuideBubble() {
+  const layer = $('guide-layer');
+  const bubble = $('guide-bubble');
+  const spot = $('guide-spotlight');
+  if (!layer || !bubble || !spot || !guideVisible) {
+    return;
+  }
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const margin = 12;
+  const gap = 18;
+  const complete = !guideState || guideIsComplete(guideState);
+  const target = complete ? null : getGuideTargetRect(nextIncompleteStep(guideState));
+  guideSpotlightRect = target;
+  if (!target) {
+    spot.classList.add('hidden');
+    bubble.dataset.placement = 'center';
+    bubble.style.removeProperty('--guide-arrow');
+    const bw = bubble.offsetWidth || 344;
+    const bh = bubble.offsetHeight || 230;
+    bubble.style.left = Math.round((vw - bw) / 2) + 'px';
+    bubble.style.top = Math.round(Math.max(margin, (vh - bh) / 2)) + 'px';
+    return;
+  }
+  const pad = 6;
+  const sLeft = Math.max(0, Math.round(target.left - pad));
+  const sTop = Math.max(0, Math.round(target.top - pad));
+  const sRight = Math.min(vw, Math.round(target.right + pad));
+  const sBottom = Math.min(vh, Math.round(target.bottom + pad));
+  spot.style.left = sLeft + 'px';
+  spot.style.top = sTop + 'px';
+  spot.style.width = Math.max(8, sRight - sLeft) + 'px';
+  spot.style.height = Math.max(8, sBottom - sTop) + 'px';
+  spot.classList.remove('hidden');
+  spot.classList.remove('pulse');
+  void spot.offsetWidth;
+  spot.classList.add('pulse');
+
+  const bw = bubble.offsetWidth || Math.min(360, vw - 24);
+  const bh = bubble.offsetHeight || 230;
+  const maxLeft = Math.max(margin, vw - bw - margin);
+  const maxTop = Math.max(margin, vh - bh - margin);
+  const centerX = (target.left + target.right) / 2;
+  const centerY = (target.top + target.bottom) / 2;
+  const candidates = [
+    { p: 'right', left: target.right + gap, top: guideClamp(centerY - bh / 2, margin, maxTop) },
+    { p: 'left', left: target.left - gap - bw, top: guideClamp(centerY - bh / 2, margin, maxTop) },
+    { p: 'bottom', left: guideClamp(centerX - bw / 2, margin, maxLeft), top: target.bottom + gap },
+    { p: 'top', left: guideClamp(centerX - bw / 2, margin, maxLeft), top: target.top - gap - bh }
+  ];
+  let best = null;
+  for (const c of candidates) {
+    const inView = c.left >= margin && c.top >= margin && c.left + bw <= vw - margin && c.top + bh <= vh - margin;
+    const left = guideClamp(c.left, margin, maxLeft);
+    const top = guideClamp(c.top, margin, maxTop);
+    const iw = Math.max(0, Math.min(left + bw, target.right) - Math.max(left, target.left));
+    const ih = Math.max(0, Math.min(top + bh, target.bottom) - Math.max(top, target.top));
+    const overlap = iw * ih;
+    const outsideSpace = Math.max(0, target.top - margin) + Math.max(0, bottomSafe(vh, margin) - target.bottom);
+    const score = (inView ? 100000000 : 0) + outsideSpace * 10 - overlap * 100;
+    if (!best || score > best.score) {
+      best = { p: c.p, left, top, score };
+    }
+  }
+  bubble.dataset.placement = best.p;
+  bubble.style.left = Math.round(best.left) + 'px';
+  bubble.style.top = Math.round(best.top) + 'px';
+  // 箭头对准目标中心，但不超出气泡圆角。
+  if (best.p === 'left' || best.p === 'right') {
+    const arrow = guideClamp(centerY - best.top - 7, 24, Math.max(24, bh - 34));
+    bubble.style.setProperty('--guide-arrow', Math.round(arrow) + 'px');
+  } else {
+    const arrow = guideClamp(centerX - best.left - 8, 24, Math.max(24, bw - 36));
+    bubble.style.setProperty('--guide-arrow', Math.round(arrow) + 'px');
   }
 }
 
+function bottomSafe(vh, margin) {
+  return vh - margin;
+}
+
+function stopGuideLayoutLoop() {
+  if (guideLayoutTimer) {
+    clearInterval(guideLayoutTimer);
+    guideLayoutTimer = null;
+  }
+}
+
+function startGuideLayoutLoop() {
+  stopGuideLayoutLoop();
+  guideLayoutTimer = setInterval(positionGuideBubble, 180);
+}
+
+function guideDotsHtml(currentStepId) {
+  const dots = $('guide-dots');
+  if (!dots) {
+    return;
+  }
+  dots.innerHTML = '';
+  if (!guideState) {
+    return;
+  }
+  const complete = guideIsComplete(guideState);
+  for (const step of GUIDE_STEPS) {
+    const dot = document.createElement('span');
+    dot.className = 'guide-dot' +
+      (complete || (guideState.done && guideState.done[step.id]) ? ' done' : '') +
+      (guideState.skipped && guideState.skipped[step.id] ? ' skipped' : '') +
+      (step.id === currentStepId && !complete ? ' current' : '');
+    dots.appendChild(dot);
+  }
+}
+
+function renderGuidePanel() {
+  const body = $('guide-body');
+  const layer = $('guide-layer');
+  if (!body || !layer) {
+    return;
+  }
+  const stepNo = $('guide-step-no');
+  body.innerHTML = '';
+  if (!guideState) {
+    if (stepNo) stepNo.textContent = '1';
+    guideDotsHtml('');
+    const empty = document.createElement('div');
+    empty.className = 'guide-title';
+    empty.textContent = '先创建一个项目';
+    const emptyDesc = document.createElement('div');
+    emptyDesc.className = 'guide-copy';
+    emptyDesc.textContent = '不用写代码，跟着 6 步做出你的第一页。先点下面的按钮打开模板中心，挑一套喜欢的模板。';
+    const actions = document.createElement('div');
+    actions.className = 'guide-actions';
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'guide-action-btn primary';
+    open.textContent = '打开模板中心';
+    open.addEventListener('click', () => runGuideAction('template'));
+    actions.appendChild(open);
+    body.appendChild(empty);
+    body.appendChild(emptyDesc);
+    body.appendChild(actions);
+    requestAnimationFrame(positionGuideBubble);
+    return;
+  }
+  const current = nextIncompleteStep(guideState);
+  const currentIndex = GUIDE_STEPS.findIndex((s) => s.id === current);
+  if (stepNo) {
+    stepNo.textContent = String(Math.max(0, currentIndex) + 1);
+  }
+  guideDotsHtml(current);
+  if (guideIsComplete(guideState)) {
+    const doneDemo = document.createElement('div');
+    doneDemo.className = 'guide-done-demo';
+    doneDemo.setAttribute('aria-hidden', 'true');
+    doneDemo.innerHTML = '<i></i><i></i><i></i><span>✓</span>';
+    const title = document.createElement('div');
+    title.className = 'guide-title';
+    title.textContent = '第一页完成了！';
+    const desc = document.createElement('div');
+    desc.className = 'guide-copy';
+    desc.textContent = '你已经走过：选模板 → 改文字 → 换主色 → 换图片 → 预览 → 导出。以后想自己改，直接点预览里的文字，或从状态栏「新手引导」再练一次。';
+    const actions = document.createElement('div');
+    actions.className = 'guide-actions';
+    const fin = document.createElement('button');
+    fin.type = 'button';
+    fin.className = 'guide-action-btn primary';
+    fin.textContent = '完成，继续创作';
+    fin.addEventListener('click', closeGuide);
+    actions.appendChild(fin);
+    body.appendChild(doneDemo);
+    body.appendChild(title);
+    body.appendChild(desc);
+    body.appendChild(actions);
+    requestAnimationFrame(positionGuideBubble);
+    return;
+  }
+  const step = GUIDE_STEPS.find((s) => s.id === current) || GUIDE_STEPS[0];
+  const hasImage = step.id !== 'image' || !!findGuideImageElement();
+  body.appendChild(buildGuideDemo(step.id));
+  const title = document.createElement('div');
+  title.className = 'guide-title';
+  title.textContent = step.title;
+  if (step.optional) {
+    const badge = document.createElement('span');
+    badge.className = 'guide-optional';
+    badge.textContent = '可选';
+    title.appendChild(badge);
+  }
+  body.appendChild(title);
+  const desc = document.createElement('div');
+  desc.className = 'guide-copy';
+  if (step.id === 'image' && !hasImage) {
+    desc.textContent = '这个模板里没有图片元素，所以可以跳过这一步。以后想换图片，可以在空白模板里插入图片再试。';
+  } else {
+    desc.textContent = step.desc;
+  }
+  body.appendChild(desc);
+
+  const actions = document.createElement('div');
+  actions.className = 'guide-actions';
+  const primary = document.createElement('button');
+  primary.type = 'button';
+  primary.className = 'guide-action-btn primary';
+  if (step.id === 'image' && !hasImage) {
+    primary.textContent = '跳过，下一步';
+    primary.addEventListener('click', () => skipGuideOptional('image'));
+  } else {
+    primary.textContent = step.action;
+    primary.addEventListener('click', () => runGuideAction(step.id));
+  }
+  actions.appendChild(primary);
+  if (step.optional && hasImage) {
+    const skip = document.createElement('button');
+    skip.type = 'button';
+    skip.className = 'guide-action-btn';
+    skip.textContent = '先跳过';
+    skip.addEventListener('click', () => skipGuideOptional('image'));
+    actions.appendChild(skip);
+  }
+  body.appendChild(actions);
+  const temp = getTemplateGuide(guideState.template || (state.project && state.project.template) || '');
+  const tip = document.createElement('div');
+  tip.className = 'guide-template-tip guide-tip-compact';
+  tip.textContent = '模板小贴士 · ' + temp.name + '：' + temp.tip;
+  body.appendChild(tip);
+
+  requestAnimationFrame(() => {
+    positionGuideBubble();
+    if (guideVisible && current && guidePreparedStep !== current + '@' + (state.project ? state.project.id : '')) {
+      guidePreparedStep = current + '@' + (state.project ? state.project.id : '');
+      prepareGuideStep(current, false);
+    }
+  });
+}
+
 function openGuide(showTip) {
-  const panel = $('guide-panel');
-  if (!panel) {
+  const layer = $('guide-layer');
+  if (!layer) {
     return;
   }
   if (!guideState) {
     loadGuideForCurrentProject();
   }
   guideVisible = true;
-  panel.classList.remove('hidden');
+  guidePreparedStep = '';
+  layer.classList.remove('hidden');
   renderGuidePanel();
+  startGuideLayoutLoop();
   if (showTip && !state.project) {
-    toast('先创建一个项目，或点第一步打开模板中心', 1800);
+    toast('先创建一个项目，或点下面的按钮打开模板中心', 1800);
   }
 }
 
 function closeGuide() {
-  const panel = $('guide-panel');
-  if (panel) {
-    panel.classList.add('hidden');
+  const layer = $('guide-layer');
+  if (layer) {
+    layer.classList.add('hidden');
+  }
+  const spot = $('guide-spotlight');
+  if (spot) {
+    spot.classList.add('hidden');
   }
   guideVisible = false;
+  guidePreparedStep = '';
+  guideSpotlightRect = null;
+  stopGuideLayoutLoop();
+}
+
+/**
+ * 进入某一步时，把真正的操作控件准备好并滚到可见区域，然后由 positionGuideBubble 聚光高亮。
+ * 文字步骤直接选中第一段正文并进入内联编辑；颜色步骤打开属性抽屉并滚到主色色板。
+ */
+async function prepareGuideStep(stepId, force) {
+  if (!guideVisible || !state.project || !guideState) {
+    return;
+  }
+  if (stepId === 'template' || stepId === 'export') {
+    positionGuideBubble();
+    return;
+  }
+  if (stepId === 'preview') {
+    positionGuideBubble();
+    return;
+  }
+  if (stepId === 'color') {
+    if (!projectThemeColor) {
+      await refreshProjectThemeColor();
+    }
+    const props = $('props-panel');
+    if (props) {
+      props.classList.add('open');
+    }
+    const box = document.querySelector('.quick-theme');
+    if (box) {
+      try {
+        box.scrollIntoView({ block: 'center', inline: 'nearest' });
+      } catch (e) {
+        /* ignore */
+      }
+    }
+    positionGuideBubble();
+    return;
+  }
+  if (stepId === 'text') {
+    try {
+      if (state.dirty) {
+        await doSave();
+      }
+      if (state.activePath !== previewSourcePath()) {
+        await openPreviewIfNeeded();
+      }
+      ensureDesignEditingOn();
+      const candidate = findGuideTextElement();
+      if (!candidate) {
+        positionGuideBubble();
+        return;
+      }
+      if (state.selectedId !== candidate.id) {
+        onPreviewSelect(candidate.id);
+      }
+      setTimeout(() => {
+        if (!guideVisible || !guideState || nextIncompleteStep(guideState) !== 'text' || state.selectedId !== candidate.id) {
+          return;
+        }
+        const ok = beginInlineEdit(candidate.id);
+        if (ok) {
+          try {
+            const el = getPreviewElement(candidate.id);
+            if (el) {
+              el.scrollIntoView({ block: 'center', inline: 'center' });
+            }
+          } catch (e) {
+            /* ignore */
+          }
+        }
+        positionGuideBubble();
+      }, 620);
+    } catch (e) {
+      log('error', '准备文字引导失败：' + e.message);
+    }
+    return;
+  }
+  if (stepId === 'image') {
+    const candidate = findGuideImageElement();
+    if (!candidate) {
+      positionGuideBubble();
+      return;
+    }
+    try {
+      if (state.dirty) {
+        await doSave();
+      }
+      if (state.activePath !== previewSourcePath()) {
+        await openPreviewIfNeeded();
+      }
+      ensureDesignEditingOn();
+      if (state.selectedId !== candidate.id) {
+        onPreviewSelect(candidate.id);
+      }
+      setTimeout(() => {
+        const props = $('props-panel');
+        if (props) {
+          props.classList.add('open');
+        }
+        const btn = document.querySelector('.prop-pick-btn');
+        if (btn) {
+          try {
+            btn.scrollIntoView({ block: 'center', inline: 'nearest' });
+          } catch (e) {
+            /* ignore */
+          }
+        }
+        positionGuideBubble();
+      }, 620);
+    } catch (e) {
+      log('error', '准备图片引导失败：' + e.message);
+    }
+  }
 }
 
 function resetGuideAndOpen() {
@@ -2623,66 +3004,40 @@ async function runGuideAction(stepId) {
   guideBusy = true;
   try {
     if (stepId === 'text') {
-      if (state.dirty) {
-        await doSave();
-      }
-      if (state.activePath !== previewSourcePath()) {
-        await openPreviewIfNeeded();
-      }
-      ensureDesignEditingOn();
-      const candidate = findGuideTextElement();
-      if (!candidate) {
-        toast('这个页面没有找到可直接修改的文字，换一个模板试试');
+      if (!findGuideTextElement()) {
+        toast('这个页面没有可修改的标题或正文，可以换一个模板');
         return;
       }
-      onPreviewSelect(candidate.id);
-      setTimeout(() => {
-        if (state.selectedId === candidate.id) {
-          const ok = beginInlineEdit(candidate.id);
-          if (!ok) {
-            toast('已选中文字，请在右侧「文字 → 内容」里修改');
-          }
-        }
-      }, 550);
+      guidePreparedStep = 'text@' + state.project.id;
+      await prepareGuideStep('text', true);
     } else if (stepId === 'color') {
       if (!projectThemeColor) {
         await refreshProjectThemeColor();
       }
       if (!projectThemeColor) {
-        toast('没有识别到可统一更换的主色；选中元素后可在属性面板单独换色');
+        toast('页面没有明显的强调色；可以直接点属性面板里的文字色/背景色');
         return;
       }
-      if (isPhone()) {
-        $('props-panel').classList.add('open');
-      }
-      renderGuidePanel();
-      toast('点引导卡片里的色块，或右侧属性面板「项目主色」里的色块', 2000);
+      await prepareGuideStep('color', true);
     } else if (stepId === 'image') {
-      if (state.dirty) {
-        await doSave();
-      }
-      if (state.activePath !== previewSourcePath()) {
-        await openPreviewIfNeeded();
-      }
-      ensureDesignEditingOn();
-      const candidate = findGuideImageElement();
-      if (!candidate) {
-        toast('这个页面还没有 <img> 图片元素，可以跳过这一步');
+      if (!findGuideImageElement()) {
+        toast('这个模板没有图片元素，可以跳过这一步');
         return;
       }
-      onPreviewSelect(candidate.id);
-      setTimeout(() => {
-        if (state.selectedId === candidate.id) {
-          pickImageForSelected();
-        }
-      }, 550);
+      if (!state.selectedId || !isSelectedImage()) {
+        await prepareGuideStep('image', true);
+        await new Promise((resolve) => setTimeout(resolve, 720));
+      }
+      if (isSelectedImage()) {
+        await pickImageForSelected();
+      }
     } else if (stepId === 'preview') {
       if (state.dirty) {
         await doSave();
       }
       await refreshPreview();
       completeGuideStep('preview');
-      toast('预览已刷新，看看改完后的真实效果吧');
+      toast('预览已刷新，现在看到的就是最新效果');
     } else if (stepId === 'export') {
       await exportZip();
     }
@@ -2692,6 +3047,14 @@ async function runGuideAction(stepId) {
   } finally {
     guideBusy = false;
   }
+}
+
+function isSelectedImage() {
+  if (!state.selectedId) {
+    return false;
+  }
+  const mark = state.byId.get(state.selectedId);
+  return !!(mark && mark.tag === 'img');
 }
 
 function showGuideWelcome() {
@@ -2704,14 +3067,26 @@ function showGuideWelcome() {
   const lead = document.createElement('p');
   lead.textContent = '不用写代码，跟着 6 步做出你的第一页。每一步会自动打勾，随时可关闭，也能从「帮助 → 新手引导」再打开。';
   wrap.appendChild(lead);
-  const list = document.createElement('ol');
-  list.className = 'guide-welcome-steps';
-  for (const step of GUIDE_STEPS) {
-    const li = document.createElement('li');
-    li.textContent = step.title + (step.optional ? '（可选）' : '');
-    list.appendChild(li);
+  const grid = document.createElement('div');
+  grid.className = 'guide-welcome-grid';
+  for (let i = 0; i < GUIDE_STEPS.length; i++) {
+    const step = GUIDE_STEPS[i];
+    const card = document.createElement('div');
+    card.className = 'guide-welcome-card';
+    card.appendChild(buildGuideDemo(step.id));
+    const label = document.createElement('span');
+    label.className = 'guide-welcome-label';
+    label.textContent = (i + 1) + '. ' + step.title.replace('（可选）', '');
+    if (step.optional) {
+      const badge = document.createElement('span');
+      badge.className = 'guide-optional';
+      badge.textContent = '可选';
+      label.appendChild(badge);
+    }
+    card.appendChild(label);
+    grid.appendChild(card);
   }
-  wrap.appendChild(list);
+  wrap.appendChild(grid);
   const later = button('先自己看看');
   later.addEventListener('click', () => {
     try {
@@ -6556,7 +6931,7 @@ const MENUS = {
     { label: '学习记录…', action: () => openLearningRecordDialog() },
     { sep: true },
     { label: '设置…', action: () => openSettingsDialog() },
-    { label: '关于垒页台WebPro', action: () => toast('垒页台WebPro 1.4.0 · 鸿蒙上的网页设计工作台') },
+    { label: '关于垒页台WebPro', action: () => toast('垒页台WebPro 1.4.1 · 鸿蒙上的网页设计工作台') },
     { label: '隐私政策', action: () => showLegalDocument('privacy') },
     { label: '用户协议', action: () => showLegalDocument('terms') },
     { label: '开源许可', action: () => openLicenseDialog() }
@@ -6875,7 +7250,7 @@ async function openSettingsDialog() {
   aboutRow.className = 'settings-row';
   const aboutText = document.createElement('div');
   aboutText.className = 'settings-text';
-  aboutText.innerHTML = '<div class="settings-name">垒页台WebPro 1.4.0（离线版）</div><div class="settings-hint">鸿蒙上的网页设计工作台 · com.leiyetai.webpro</div>';
+  aboutText.innerHTML = '<div class="settings-name">垒页台WebPro 1.4.1（离线版）</div><div class="settings-hint">鸿蒙上的网页设计工作台 · com.leiyetai.webpro</div>';
   aboutRow.appendChild(aboutText);
   secAbout.appendChild(aboutRow);
 

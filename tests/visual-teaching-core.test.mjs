@@ -127,6 +127,17 @@ test('4+3 教学层接线：简易编辑、图片导入、内联改字、导出�
   assert.ok(app.includes('function openGuide') && app.includes('function renderGuidePanel') && app.includes('function runGuideAction'));
   assert.ok(app.includes('function openLearningRecordDialog') && app.includes('function showGuideWelcome'));
   assert.ok(app.includes("label: '新手引导（6 步做出第一页）'") && app.includes("label: '学习记录…'"));
-  assert.ok(html.includes('id="guide-panel"') && html.includes('id="btn-guide"') && html.includes('id="guide-body"'));
+  assert.ok(html.includes('id="guide-layer"') && html.includes('id="guide-spotlight"') && html.includes('id="guide-bubble"') && html.includes('id="guide-dots"') && html.includes('id="btn-guide"') && html.includes('id="guide-body"'));
+  assert.ok(!html.includes('id="guide-panel"'), 'old blocking floating panel should be removed');
+  assert.ok(app.includes('function positionGuideBubble') && app.includes('function prepareGuideStep') && app.includes('function buildGuideDemo'));
+  assert.ok(app.includes('function getGuideTargetRect') && app.includes('guidePreviewElementRect') && app.includes('guideClamp'));
+  assert.ok(app.includes('scenePreview') === false && app.includes('scrollIntoView({ block: \'center\''));
+  assert.ok(app.includes('startGuideLayoutLoop') && app.includes('stopGuideLayoutLoop'));
+  const css = readFileSync(new URL('resources/rawfile/webide/css/app.css', main), 'utf8');
+  for (const anim of ['wsGuidePulse', 'demoType', 'demoBlink', 'demoBounce', 'demoSpin', 'demoScan', 'demoPop', 'demoFloat']) {
+    assert.ok(css.includes('@keyframes ' + anim), 'missing animation ' + anim);
+  }
+  assert.ok(css.includes('.guide-layer') && css.includes('.guide-spotlight') && css.includes('.guide-bubble'));
+  assert.ok(css.includes('box-shadow: 0 0 0 9999px') && css.includes('prefers-reduced-motion'));
   assert.ok(app.includes("guide-core.js") && app.includes('friendlyError(e)'));
 });
