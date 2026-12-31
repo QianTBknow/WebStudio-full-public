@@ -37,6 +37,12 @@ class ZipTask {
   data: Object | null = null;
 }
 
+class AssetImportResult {
+  path: string = '';
+  name: string = '';
+  bytes: number = 0;
+}
+
 interface IconModeStore {
   mode?: string;
 }
@@ -210,6 +216,8 @@ export class WebStudioService {
         return this.startImport(p);
       case 'file.importStart':
         return this.startImportFiles(p);
+      case 'image.importStart':
+        return this.startImportImage(p);
       case 'zip.selftestStart':
         return this.startSelftest(p);
       case 'zip.poll':
@@ -421,7 +429,7 @@ export class WebStudioService {
     const info: AppInfo = {
       filesDir: ctx.filesDir,
       cacheDir: ctx.cacheDir,
-    version: '1.3.1',
+    version: '1.4.0',
       canPickFolder: canIUse('SystemCapability.FileManagement.UserFileService.FolderSelection')
     };
     return info;
@@ -1032,6 +1040,99 @@ export class WebStudioService {
     this.tasks.set(task.id, task);
     this.importFiles(p, task);
     return task.id;
+  }
+
+  private startImportImage(p: BridgeParams): string {
+    const task = new ZipTask();
+    task.id = 'i' + Date.now().toString(36);
+    this.tasks.set(task.id, task);
+    this.importImage(p, task);
+    return task.id;
+  }
+
+  /**
+   * 可视化编辑「换图片」：通过系统文件选择器选一张本地图片，
+   * 复制到当前项目的 assets/ 目录，返回可直接写进 img src 的相对路径。
+   * 不申请额外权限、不访问网络。
+   */
+  private async importImage(p: BridgeParams, task: ZipTask): Promise<void> {
+    try {
+      const projectId = this.requireId(p);
+      const dir = this.siteDir(projectId);
+      if (dir.length === 0) {
+        throw new Error('项目目录不存在');
+      }
+      const docPicker = new picker.DocumentViewPicker(this.requireCtx());
+      const selectOpt: picker.DocumentSelectOptions = {
+        maxSelectNumber: 1,
+        fileSuffixFilters: ['图片 (.png, .jpg, .jpeg, .webp, .gif, .bmp, .svg)|.png,.jpg,.jpeg,.webp,.gif,.bmp,.svg']
+      };
+      const uris: string[] = await docPicker.select(selectOpt);
+      if (uris === undefined || uris.length === 0) {
+        task.state = 'error';
+        task.message = '已取消选择图片';
+        return;
+      }
+      const raw = uris[0].split('/');
+      const rawName = raw[raw.length - 1];
+      let name = rawName !== undefined ? decodeURIComponent(rawName) : '';
+      if (name.length === 0) {
+        throw new Error('无法读取所选图片的文件名');
+      }
+      const lower = name.toLowerCase();
+      const allowed: string[] = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.svg'];
+      let isImage = false;
+      for (const ext of allowed) {
+        if (lower.endsWith(ext)) {
+          isImage = true;
+          break;
+        }
+      }
+      if (!isImage) {
+        throw new Error('请选择 png / jpg / webp / gif / bmp / svg 图片文件');
+      }
+      // 去掉控制字符和路径分隔符，只保留一个安全的文件名。
+      let safe = '';
+      for (let i = 0; i < name.length; i++) {
+        const ch = name.charAt(i);
+        const code = name.charCodeAt(i);
+        const bad = ch === '/' || ch === '\\' || ch === ':' || ch === '*' || ch === '?' || ch === '"' ||
+          ch === '<' || ch === '>' || ch === '|' || code < 32;
+        safe += bad ? '_' : ch;
+      }
+      const dot = safe.lastIndexOf('.');
+      let stem = dot > 0 ? safe.substring(0, dot) : safe;
+      const ext = dot > 0 ? safe.substring(dot) : '.png';
+      if (stem.length === 0) {
+        stem = 'image';
+      }
+      const assetsDir = dir + '/assets';
+      this.ensureDir(assetsDir);
+      let finalName = stem + ext;
+      let k = 2;
+      while (fs.accessSync(assetsDir + '/' + finalName)) {
+        finalName = stem + '-' + k.toString() + ext;
+        k++;
+      }
+      const target = assetsDir + '/' + finalName;
+      const sourceFile = fs.openSync(uris[0], fs.OpenMode.READ_ONLY);
+      try {
+        fs.copyFileSync(sourceFile.fd, target);
+      } finally {
+        fs.closeSync(sourceFile);
+      }
+      this.touch(projectId);
+      const result = new AssetImportResult();
+      result.path = 'assets/' + finalName;
+      result.name = finalName;
+      result.bytes = fs.statSync(target).size;
+      task.data = result;
+      task.state = 'done';
+    } catch (e) {
+      const err = e as BusinessError;
+      task.state = 'error';
+      task.message = err && err.message ? err.message : '选择图片失败，请重试';
+    }
   }
 
   private async importFiles(p: BridgeParams, task: ZipTask): Promise<void> {

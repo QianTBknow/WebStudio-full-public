@@ -138,6 +138,7 @@
           <span id="status-size"></span>
           <span id="status-save" class="muted"></span>
           <span class="spacer"></span>
+          <button id="btn-guide" class="status-btn" title="新手引导：10 分钟做出第一页">✦ 新手引导</button>
           <button id="btn-float-kb" class="status-btn" title="打开/关闭悬浮键盘">⌨ 悬浮</button>
           <span id="status-device"></span>
         </div>
@@ -287,6 +288,14 @@
       <div id="css-modal-body" class="css-modal-body"></div>
     </section>
   </div>
+  <aside id="guide-panel" class="guide-panel hidden" aria-label="新手引导">
+    <div class="guide-head">
+      <span class="guide-badge">✦ 新手引导</span>
+      <span id="guide-progress" class="guide-progress">0 / 6</span>
+      <button id="guide-close" class="mini-btn" title="收起引导">×</button>
+    </div>
+    <div id="guide-body" class="guide-body"></div>
+  </aside>
   <div id="toast" class="toast hidden"></div>
 
   <div id="code-pop" class="code-pop hidden">

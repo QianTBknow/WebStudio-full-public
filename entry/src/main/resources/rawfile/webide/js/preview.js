@@ -59,7 +59,8 @@ const CONSOLE_HOOK = `<script>(function(){
 
 const DESIGN_CSS = `[data-ws-hover]{outline:2px dashed #4c8dff !important;outline-offset:-2px}
 [data-ws-selected]{outline:2px solid #ffb020 !important;outline-offset:-2px}
-[data-ws-drop]{outline:3px solid #6ee7b7 !important;outline-offset:-3px;background:rgba(110,231,183,.14) !important}`;
+[data-ws-drop]{outline:3px solid #6ee7b7 !important;outline-offset:-3px;background:rgba(110,231,183,.14) !important}
+[data-ws-editing]{outline:2px solid #22c55e !important;outline-offset:-2px;background-color:rgba(34,197,94,.08) !important;cursor:text !important;user-select:text !important}`;
 
 let iframeEl = null;
 let frameEl = null;
@@ -68,6 +69,8 @@ let current = { marks: [], byId: new Map(), html: '' };
 let selectedEl = null;
 let hoverEl = null;
 let designEnabled = true;
+let inlineEditingEl = null;
+let inlineOriginalText = '';
 
 export function setupPreview(iframe, frame, cb) {
   iframeEl = iframe;
@@ -79,6 +82,8 @@ export function setupPreview(iframe, frame, cb) {
 }
 
 export function renderPreview(rawHtml, baseHref) {
+  inlineEditingEl = null;
+  inlineOriginalText = '';
   const annotated = annotateHtml(rawHtml);
   current = { marks: annotated.marks, byId: annotated.byId, html: annotated.html };
   iframeEl.srcdoc = inject(annotated.html, baseHref);
@@ -143,6 +148,9 @@ function attachDesign() {
   }
   doc.addEventListener('mousemove', onHover, true);
   doc.addEventListener('click', onClick, true);
+  doc.addEventListener('dblclick', onDoubleClick, true);
+  doc.addEventListener('keydown', onInlineKeyDown, true);
+  doc.addEventListener('focusout', onInlineFocusOut, true);
   doc.addEventListener('mouseleave', clearHover, true);
   if (callbacks.onLoad) {
     callbacks.onLoad(doc);
@@ -151,6 +159,9 @@ function attachDesign() {
 
 function onHover(event) {
   if (!designEnabled) {
+    return;
+  }
+  if (inlineEditingEl) {
     return;
   }
   const target = event.target;
@@ -177,6 +188,12 @@ function onClick(event) {
     return;
   }
   const target = event.target;
+  if (inlineEditingEl) {
+    if (target === inlineEditingEl || (target && target.nodeType && inlineEditingEl.contains(target))) {
+      return;
+    }
+    commitInlineEdit();
+  }
   const el = target && target.closest ? target.closest('[data-ws-id]') : null;
   if (!el) {
     return;
@@ -203,4 +220,152 @@ export function clearSelection() {
 
 export function frameElement() {
   return frameEl;
+}
+
+/** 双击预览文字：进入纯文本内联编辑，不暴露 HTML 源码。 */
+function onDoubleClick(event) {
+  if (!designEnabled) {
+    return;
+  }
+  const target = event.target;
+  const el = target && target.closest ? target.closest('[data-ws-id]') : null;
+  if (!el) {
+    return;
+  }
+  event.preventDefault();
+  event.stopPropagation();
+  beginInlineEdit(el.getAttribute('data-ws-id'));
+}
+
+/**
+ * 进入文字编辑：只允许没有子元素的纯文本节点；
+ * Enter 或 Ctrl+Enter 保存，Esc 取消，点击别处也会保存。
+ */
+export function beginInlineEdit(id) {
+  const doc = iframeEl ? iframeEl.contentDocument : null;
+  if (!doc || !id) {
+    console.log('[ws] inline edit: no document/id');
+    return false;
+  }
+  if (inlineEditingEl) {
+    commitInlineEdit();
+  }
+  const el = doc.querySelector('[data-ws-id="' + id + '"]');
+  if (!el || el === doc.body || el === doc.documentElement || el.children.length > 0 ||
+      /^(img|input|textarea|select|option|br|hr|meta|link|script|style|svg|canvas|video|audio|iframe)$/i.test(el.tagName)) {
+    console.log('[ws] inline edit: unsupported element id=' + id + ' found=' + !!el);
+    return false;
+  }
+  const text = (el.textContent || '').trim();
+  if (!text) {
+    console.log('[ws] inline edit: empty text id=' + id);
+    return false;
+  }
+  if (selectedEl && selectedEl !== el) {
+    selectedEl.removeAttribute('data-ws-selected');
+  }
+  selectedEl = el;
+  el.setAttribute('data-ws-selected', '1');
+  inlineOriginalText = el.textContent || '';
+  inlineEditingEl = el;
+  el.setAttribute('contenteditable', 'true');
+  el.setAttribute('spellcheck', 'false');
+  el.setAttribute('data-ws-editing', '1');
+  clearHover();
+  try {
+    if (doc.defaultView) {
+      doc.defaultView.focus();
+    }
+    el.focus({ preventScroll: true });
+    const win = doc.defaultView || window;
+    const range = doc.createRange();
+    range.selectNodeContents(el);
+    const sel = win.getSelection();
+    if (sel) {
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+  } catch (e) {
+    /* 无法预选时仍可直接点击输入 */
+  }
+  if (callbacks.onInlineEditing) {
+    callbacks.onInlineEditing(id, true);
+  }
+  console.log('[ws] inline edit: started id=' + id + ' tag=' + el.tagName);
+  return true;
+}
+
+function onInlineKeyDown(event) {
+  if (!inlineEditingEl) {
+    return;
+  }
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    cancelInlineEdit();
+  } else if (event.key === 'Enter' && !event.shiftKey) {
+    event.preventDefault();
+    event.stopPropagation();
+    commitInlineEdit();
+  }
+}
+
+function onInlineFocusOut() {
+  if (!inlineEditingEl) {
+    return;
+  }
+  setTimeout(() => {
+    if (!inlineEditingEl) {
+      return;
+    }
+    try {
+      const ownerDoc = inlineEditingEl.ownerDocument;
+      const active = ownerDoc.activeElement;
+      if (active !== inlineEditingEl && active !== ownerDoc.body && active !== ownerDoc.documentElement && active) {
+        commitInlineEdit();
+      }
+    } catch (e) {
+      /* focus 暂未落到 iframe 时保留编辑状态，Enter 或点击别处仍会保存 */
+    }
+  }, 30);
+}
+
+function cancelInlineEdit() {
+  const el = inlineEditingEl;
+  if (!el) {
+    return;
+  }
+  inlineEditingEl = null;
+  el.textContent = inlineOriginalText;
+  el.removeAttribute('contenteditable');
+  el.removeAttribute('data-ws-editing');
+  el.removeAttribute('spellcheck');
+  const id = el.getAttribute('data-ws-id');
+  inlineOriginalText = '';
+  if (callbacks.onInlineEditing) {
+    callbacks.onInlineEditing(id, false);
+  }
+  console.log('[ws] inline edit: cancelled');
+}
+
+function commitInlineEdit() {
+  const el = inlineEditingEl;
+  if (!el) {
+    return;
+  }
+  const id = el.getAttribute('data-ws-id');
+  const text = String(el.innerText || el.textContent || '').replace(/\u00a0/g, ' ').replace(/\r/g, '').replace(/^\n+|\n+$/g, '');
+  inlineEditingEl = null;
+  el.removeAttribute('contenteditable');
+  el.removeAttribute('data-ws-editing');
+  el.removeAttribute('spellcheck');
+  const changed = text !== inlineOriginalText;
+  inlineOriginalText = '';
+  if (callbacks.onInlineEditing) {
+    callbacks.onInlineEditing(id, false);
+  }
+  console.log('[ws] inline edit: committed id=' + id + ' changed=' + changed + ' len=' + text.length);
+  if (changed && callbacks.onInlineEdit) {
+    callbacks.onInlineEdit(id, text);
+  }
 }

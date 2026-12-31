@@ -19,11 +19,19 @@ import {
 import {
   setupPreview, renderPreview, selectById, clearSelection, designEnabled_, getCurrent
 } from './preview.js';
+import { beginInlineEdit } from './preview.js';
 import { renderPropsPanel } from './props.js';
+import { PALETTE_PRESETS, findThemeColor, replaceColorInFiles } from './palette-core.js';
+import { buildExportCheck } from './export-check-core.js';
+import {
+  GUIDE_STEPS, getTemplateGuide, createGuideState, normalizeGuideState, guideCompletedCount,
+  guideIsComplete, nextIncompleteStep, markGuideStep, skipOptionalStep, friendlyError
+} from './guide-core.js';
 import { findStyleBlocks, findStyleLinks, parseCss, setCssDecl, removeCssDecl } from './css-core.js';
 import { applyCssUnit, cssExampleFor, cssUnitOfValue, cssUnitsFor, cssValueSuggestions } from './css-hints.js';
 import {
-  setAttr, removeAttr, setStyle, removeStyleProp, setText, setTag, annotateHtml, normalizeClassValue
+  setAttr, removeAttr, setStyle, removeStyleProp, setText, setTag, annotateHtml, normalizeClassValue,
+  getAttr, getText, hasChildTags
 } from './design-core.js';
 import { classifyDeviceProfile, chooseLayoutMode, supportsHalfFold } from './device-profile.js';
 import {
@@ -72,6 +80,15 @@ let deviceProfileRefreshTimer = null;
 let editorSession = null;
 let editorSessionTimer = null;
 let historyData = null;
+/** 可视化编辑撤销/重做（跨文件；与 CodeMirror 文本撤销互补）。 */
+let visualUndoStack = [];
+let visualRedoStack = [];
+let projectThemeColor = '';
+/** 新手引导 / 教学层状态（按项目保存在 localStorage）。 */
+let guideState = null;
+let guideVisible = false;
+let guideBusy = false;
+let guideWelcomeModalOpen = false;
 let componentDrag = null;
 let componentDragEndedAt = 0;
 const PRIVACY_CONSENT_VERSION = '2026-12-29';
@@ -765,6 +782,7 @@ async function createProject(name, templateId) {
   await loadProjects();
   await openProject(project);
   toast('项目已创建');
+  openGuide();
 }
 
 /* ---------------- 原生 ArkTS 模板中心 ---------------- */
@@ -784,6 +802,7 @@ window.__wsOnNativeProjectCreated = async function (project) {
     if (project && project.id) {
       await openProject(project);
       toast('已从模板创建：' + project.name);
+      openGuide();
     }
   } catch (e) {
     toast('打开新项目失败：' + (e && e.message ? e.message : '请稍后重试'));
@@ -1950,6 +1969,9 @@ function forgetSessionDraft(path) {
 async function openProject(project) {
   flushSave();
   setProject(project);
+  visualUndoStack = [];
+  visualRedoStack = [];
+  projectThemeColor = '';
   $('project-name').textContent = project.name;
   // DW 横屏布局会隐藏 #topbar，把当前项目名放到菜单栏右侧，切换项目后一眼可见。
   const menubarTitle = $('menubar-title');
@@ -1998,11 +2020,18 @@ async function openProject(project) {
     await openFile(project.entry);
   }
   await refreshPreview();
+  await refreshProjectThemeColor();
+  if (state.selectedId) {
+    refreshPropsAfterEdit();
+  } else {
+    clearPropsPanel();
+  }
   setSaveState();
   saveSessionNow();
   if (isPhone()) {
     setMode('split');
   }
+  loadGuideForCurrentProject();
 }
 
 /* ---------------- 文件树 ---------------- */
@@ -2175,7 +2204,7 @@ async function openFile(path, force) {
       refreshCssDesigner(false);
     }
   } catch (e) {
-    toast('打开失败：' + e.message);
+    toast('打开失败：' + friendlyError(e));
   }
 }
 
@@ -2234,7 +2263,7 @@ async function doSave(skipPreview) {
     }
   } catch (e) {
     log('error', '保存失败：' + e.message);
-    toast('保存失败：' + e.message);
+    toast('保存失败：' + friendlyError(e));
   } finally {
     saving = false;
     if (pendingSave) {
@@ -2299,11 +2328,667 @@ async function refreshPreview() {
   }
 }
 
+/* ---------------- 教学层：新手引导 / 模板教学提示 / 学习记录 ---------------- */
+
+const GUIDE_STORE_PREFIX = 'ws.guide.v1.';
+const GUIDE_WELCOME_KEY = 'ws.guide.welcomed.v1';
+
+function guideStorageKey(projectId) {
+  return GUIDE_STORE_PREFIX + projectId;
+}
+
+function readGuideRecord(projectId, templateId) {
+  if (!projectId) {
+    return null;
+  }
+  try {
+    const raw = JSON.parse(localStorage.getItem(guideStorageKey(projectId)) || 'null');
+    return normalizeGuideState(raw, projectId);
+  } catch (e) {
+    return null;
+  }
+}
+
+function saveGuideState() {
+  if (!state.project || !guideState) {
+    return;
+  }
+  try {
+    localStorage.setItem(guideStorageKey(state.project.id), JSON.stringify(guideState));
+  } catch (e) {
+    /* 本地存储不可用时仍允许本次会话继续 */
+  }
+}
+
+/** 每次切换项目时载入（或新建）该项目的新手引导进度。 */
+function loadGuideForCurrentProject() {
+  guideState = null;
+  if (!state.project) {
+    if (guideVisible) {
+      renderGuidePanel();
+    }
+    return;
+  }
+  const projectId = state.project.id;
+  const templateId = state.project.template || '';
+  guideState = readGuideRecord(projectId, templateId);
+  if (!guideState) {
+    guideState = createGuideState(projectId, templateId, Date.now());
+  }
+  if (templateId) {
+    guideState.template = templateId;
+    // 从模板创建的项目已经完成「选模板」这一步。
+    if (!guideState.done.template) {
+      guideState = markGuideStep(guideState, 'template', Date.now());
+    }
+  }
+  saveGuideState();
+  if (guideVisible) {
+    renderGuidePanel();
+  }
+}
+
+function completeGuideStep(stepId) {
+  if (!guideState) {
+    return;
+  }
+  if (guideIsComplete(guideState)) {
+    return;
+  }
+  const wasDone = guideState.done && guideState.done[stepId];
+  if (wasDone) {
+    return;
+  }
+  guideState = markGuideStep(guideState, stepId, Date.now());
+  saveGuideState();
+  if (guideVisible) {
+    renderGuidePanel();
+  }
+  if (guideIsComplete(guideState)) {
+    toast('🎉 6 步都完成了！你已经能独立做出第一页', 2200);
+  }
+}
+
+function skipGuideOptional(stepId) {
+  if (!guideState) {
+    return;
+  }
+  guideState = skipOptionalStep(guideState, stepId, Date.now());
+  saveGuideState();
+  if (guideVisible) {
+    renderGuidePanel();
+  }
+}
+
+function renderGuidePanel() {
+  const body = $('guide-body');
+  if (!body) {
+    return;
+  }
+  const progress = $('guide-progress');
+  const temp = getTemplateGuide(guideState ? (guideState.template || (state.project && state.project.template) || '') : '');
+  body.innerHTML = '';
+  if (!guideState) {
+    body.appendChild(document.createTextNode('打开或新建一个项目后开始引导。'));
+    if (progress) progress.textContent = '0 / ' + GUIDE_STEPS.length;
+    return;
+  }
+  const completed = guideCompletedCount(guideState);
+  if (progress) {
+    progress.textContent = completed + ' / ' + GUIDE_STEPS.length;
+  }
+  const intro = document.createElement('div');
+  intro.className = 'guide-template-tip';
+  const introTitle = document.createElement('div');
+  introTitle.className = 'guide-template-name';
+  introTitle.textContent = '模板小贴士 · ' + temp.name;
+  const introText = document.createElement('div');
+  introText.className = 'guide-template-text';
+  introText.textContent = temp.tip;
+  intro.appendChild(introTitle);
+  intro.appendChild(introText);
+  body.appendChild(intro);
+
+  const current = nextIncompleteStep(guideState);
+  for (let i = 0; i < GUIDE_STEPS.length; i++) {
+    const step = GUIDE_STEPS[i];
+    const done = guideState.done && guideState.done[step.id] === true;
+    const skipped = guideState.skipped && guideState.skipped[step.id] === true;
+    const isCurrent = step.id === current;
+    const card = document.createElement('div');
+    card.className = 'guide-step' + (done ? ' done' : '') + (isCurrent ? ' current' : '') + (skipped ? ' skipped' : '');
+    const head = document.createElement('div');
+    head.className = 'guide-step-head';
+    const num = document.createElement('span');
+    num.className = 'guide-step-num';
+    num.textContent = done || skipped ? '✓' : String(i + 1);
+    const title = document.createElement('span');
+    title.className = 'guide-step-title';
+    title.textContent = step.title;
+    if (step.optional) {
+      const badge = document.createElement('span');
+      badge.className = 'guide-optional';
+      badge.textContent = '可选';
+      title.appendChild(badge);
+    }
+    head.appendChild(num);
+    head.appendChild(title);
+    card.appendChild(head);
+    if (isCurrent && !guideIsComplete(guideState)) {
+      const desc = document.createElement('div');
+      desc.className = 'guide-step-desc';
+      desc.textContent = step.desc;
+      card.appendChild(desc);
+      if (step.id === 'color') {
+        const swatches = document.createElement('div');
+        swatches.className = 'guide-swatches';
+        for (const p of PALETTE_PRESETS) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'ws-swatch ws-swatch-lg' + (projectThemeColor && projectThemeColor.toLowerCase() === p.color.toLowerCase() ? ' active' : '');
+          b.style.backgroundColor = p.color;
+          b.title = p.name + ' ' + p.color;
+          b.setAttribute('aria-label', '把整页主色换成' + p.name);
+          b.addEventListener('click', () => applyProjectThemeColor(p.color));
+          swatches.appendChild(b);
+        }
+        card.appendChild(swatches);
+        const hint = document.createElement('div');
+        hint.className = 'guide-step-hint';
+        hint.textContent = projectThemeColor
+          ? ('当前项目主色 ' + projectThemeColor + '，点色块即可整页更换，可在属性面板撤销。')
+          : '正在分析页面主色…如果没识别到，选中元素后可在属性面板单独换色。';
+        card.appendChild(hint);
+      }
+      const actions = document.createElement('div');
+      actions.className = 'guide-actions';
+      const go = document.createElement('button');
+      go.type = 'button';
+      go.className = 'guide-action-btn primary';
+      go.textContent = step.action;
+      go.addEventListener('click', () => runGuideAction(step.id));
+      actions.appendChild(go);
+      if (step.optional) {
+        const skip = document.createElement('button');
+        skip.type = 'button';
+        skip.className = 'guide-action-btn';
+        skip.textContent = '跳过这一步';
+        skip.addEventListener('click', () => skipGuideOptional(step.id));
+        actions.appendChild(skip);
+      }
+      card.appendChild(actions);
+    }
+    body.appendChild(card);
+  }
+  if (guideIsComplete(guideState)) {
+    const done = document.createElement('div');
+    done.className = 'guide-complete';
+    done.textContent = '🎉 完成！你已经走过「选模板 → 改文字 → 换主色 → 换图片 → 预览 → 导出」。可以继续自由修改，也可以从菜单「帮助 → 重新开始新手引导」再练一次。';
+    body.appendChild(done);
+  }
+}
+
+function openGuide(showTip) {
+  const panel = $('guide-panel');
+  if (!panel) {
+    return;
+  }
+  if (!guideState) {
+    loadGuideForCurrentProject();
+  }
+  guideVisible = true;
+  panel.classList.remove('hidden');
+  renderGuidePanel();
+  if (showTip && !state.project) {
+    toast('先创建一个项目，或点第一步打开模板中心', 1800);
+  }
+}
+
+function closeGuide() {
+  const panel = $('guide-panel');
+  if (panel) {
+    panel.classList.add('hidden');
+  }
+  guideVisible = false;
+}
+
+function resetGuideAndOpen() {
+  if (state.project) {
+    guideState = createGuideState(state.project.id, state.project.template || '', Date.now());
+    if (state.project.template) {
+      guideState = markGuideStep(guideState, 'template', Date.now());
+    }
+    saveGuideState();
+  } else {
+    guideState = null;
+  }
+  openGuide(true);
+}
+
+function findGuideTextElement() {
+  const src = state.entryHtml || '';
+  const skip = new Set(['html', 'head', 'body', 'script', 'style', 'title', 'meta', 'link', 'small', 'br', 'hr', 'img', 'input', 'textarea', 'select', 'svg', 'canvas']);
+  // 优先选标题/正文，而不是菜单按钮或角标这种次要文字。
+  const priority = new Set(['h1', 'h2', 'h3', 'h4', 'p', 'li', 'blockquote', 'figcaption']);
+  for (const firstPass of [true, false]) {
+    for (const mark of state.marks) {
+      if (skip.has(mark.tag) || hasChildTags(src, mark)) {
+        continue;
+      }
+      if (firstPass && !priority.has(mark.tag)) {
+        continue;
+      }
+      const text = getText(src, mark).trim();
+      if (text.length >= 2) {
+        return mark;
+      }
+    }
+  }
+  return null;
+}
+
+function findGuideImageElement() {
+  for (const mark of state.marks) {
+    if (mark.tag === 'img') {
+      return mark;
+    }
+  }
+  return null;
+}
+
+function ensureDesignEditingOn() {
+  setMode('split');
+  if (!state.designMode) {
+    state.designMode = true;
+    designEnabled_(true);
+    const btn = $('btn-design');
+    if (btn) {
+      btn.classList.add('active');
+    }
+  }
+}
+
+async function runGuideAction(stepId) {
+  if (guideBusy) {
+    return;
+  }
+  if (stepId === 'template') {
+    openNativeTemplateCenter();
+    return;
+  }
+  if (!state.project) {
+    toast('请先创建一个项目');
+    return;
+  }
+  guideBusy = true;
+  try {
+    if (stepId === 'text') {
+      if (state.dirty) {
+        await doSave();
+      }
+      if (state.activePath !== previewSourcePath()) {
+        await openPreviewIfNeeded();
+      }
+      ensureDesignEditingOn();
+      const candidate = findGuideTextElement();
+      if (!candidate) {
+        toast('这个页面没有找到可直接修改的文字，换一个模板试试');
+        return;
+      }
+      onPreviewSelect(candidate.id);
+      setTimeout(() => {
+        if (state.selectedId === candidate.id) {
+          const ok = beginInlineEdit(candidate.id);
+          if (!ok) {
+            toast('已选中文字，请在右侧「文字 → 内容」里修改');
+          }
+        }
+      }, 550);
+    } else if (stepId === 'color') {
+      if (!projectThemeColor) {
+        await refreshProjectThemeColor();
+      }
+      if (!projectThemeColor) {
+        toast('没有识别到可统一更换的主色；选中元素后可在属性面板单独换色');
+        return;
+      }
+      if (isPhone()) {
+        $('props-panel').classList.add('open');
+      }
+      renderGuidePanel();
+      toast('点引导卡片里的色块，或右侧属性面板「项目主色」里的色块', 2000);
+    } else if (stepId === 'image') {
+      if (state.dirty) {
+        await doSave();
+      }
+      if (state.activePath !== previewSourcePath()) {
+        await openPreviewIfNeeded();
+      }
+      ensureDesignEditingOn();
+      const candidate = findGuideImageElement();
+      if (!candidate) {
+        toast('这个页面还没有 <img> 图片元素，可以跳过这一步');
+        return;
+      }
+      onPreviewSelect(candidate.id);
+      setTimeout(() => {
+        if (state.selectedId === candidate.id) {
+          pickImageForSelected();
+        }
+      }, 550);
+    } else if (stepId === 'preview') {
+      if (state.dirty) {
+        await doSave();
+      }
+      await refreshPreview();
+      completeGuideStep('preview');
+      toast('预览已刷新，看看改完后的真实效果吧');
+    } else if (stepId === 'export') {
+      await exportZip();
+    }
+  } catch (e) {
+    log('error', '新手引导动作失败：' + e.message);
+    toast('这一步没有完成：' + friendlyError(e));
+  } finally {
+    guideBusy = false;
+  }
+}
+
+function showGuideWelcome() {
+  if (guideWelcomeModalOpen) {
+    return;
+  }
+  guideWelcomeModalOpen = true;
+  const wrap = document.createElement('div');
+  wrap.className = 'guide-welcome';
+  const lead = document.createElement('p');
+  lead.textContent = '不用写代码，跟着 6 步做出你的第一页。每一步会自动打勾，随时可关闭，也能从「帮助 → 新手引导」再打开。';
+  wrap.appendChild(lead);
+  const list = document.createElement('ol');
+  list.className = 'guide-welcome-steps';
+  for (const step of GUIDE_STEPS) {
+    const li = document.createElement('li');
+    li.textContent = step.title + (step.optional ? '（可选）' : '');
+    list.appendChild(li);
+  }
+  wrap.appendChild(list);
+  const later = button('先自己看看');
+  later.addEventListener('click', () => {
+    try {
+      localStorage.setItem(GUIDE_WELCOME_KEY, '1');
+    } catch (e) {
+      /* ignore */
+    }
+    guideWelcomeModalOpen = false;
+    closeModal();
+  });
+  const start = button('开始 6 步引导', true);
+  start.addEventListener('click', () => {
+    try {
+      localStorage.setItem(GUIDE_WELCOME_KEY, '1');
+    } catch (e) {
+      /* ignore */
+    }
+    guideWelcomeModalOpen = false;
+    closeModal();
+    openGuide(true);
+  });
+  showModal(buildModal('欢迎使用垒页台WebPro', wrap, [later, start]));
+}
+
+function maybeShowFirstRunGuide() {
+  try {
+    if (localStorage.getItem(GUIDE_WELCOME_KEY) === '1') {
+      return;
+    }
+  } catch (e) {
+    /* ignore */
+  }
+  showGuideWelcome();
+}
+
+function openLearningRecordDialog() {
+  const wrap = document.createElement('div');
+  wrap.className = 'learning-record';
+  const records = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith(GUIDE_STORE_PREFIX)) {
+        continue;
+      }
+      const projectId = key.slice(GUIDE_STORE_PREFIX.length);
+      const rec = normalizeGuideState(JSON.parse(localStorage.getItem(key) || 'null'), projectId);
+      if (rec) {
+        records.push(rec);
+      }
+    }
+  } catch (e) {
+    /* ignore broken records */
+  }
+  records.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  if (records.length === 0) {
+    wrap.appendChild(document.createTextNode('还没有学习记录。打开「新手引导」走完第一步，这里就会记录每个模板的练习进度。'));
+  } else {
+    const tip = document.createElement('p');
+    tip.textContent = '学习记录保存在本机，只记录步骤完成情况，不上传。';
+    wrap.appendChild(tip);
+    for (const rec of records) {
+      const project = state.projects.find((p) => p.id === rec.projectId);
+      const name = project ? project.name : rec.projectId;
+      const template = getTemplateGuide(rec.template).name;
+      const row = document.createElement('div');
+      row.className = 'learning-row';
+      const left = document.createElement('div');
+      left.className = 'learning-row-main';
+      left.appendChild(document.createTextNode(name));
+      const meta = document.createElement('div');
+      meta.className = 'learning-row-meta';
+      const dt = new Date(rec.updatedAt || rec.startsAt || Date.now());
+      const dateText = dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
+      meta.textContent = template + ' · 更新于 ' + dateText;
+      left.appendChild(meta);
+      const right = document.createElement('div');
+      right.className = 'learning-row-progress';
+      right.textContent = guideCompletedCount(rec) + ' / ' + GUIDE_STEPS.length + (guideIsComplete(rec) ? ' ✓' : '');
+      row.appendChild(left);
+      row.appendChild(right);
+      wrap.appendChild(row);
+    }
+  }
+  const close = button('关闭');
+  close.addEventListener('click', closeModal);
+  showModal(buildModal('学习记录', wrap, [close]));
+}
+
 /* ---------------- 设计模式 ---------------- */
+
+function visualThemeContext() {
+  return {
+    primary: projectThemeColor,
+    canUndo: visualUndoStack.length > 0,
+    canRedo: visualRedoStack.length > 0,
+    undoLabel: visualUndoStack.length > 0 ? visualUndoStack[visualUndoStack.length - 1].label : '',
+    redoLabel: visualRedoStack.length > 0 ? visualRedoStack[visualRedoStack.length - 1].label : ''
+  };
+}
+
+/** 扫描项目 CSS/HTML，刷新「项目主色」缓存（只读本地文本）。 */
+async function refreshProjectThemeColor() {
+  if (!state.project) {
+    projectThemeColor = '';
+    return '';
+  }
+  try {
+    const current = await readProjectTextFilesForSync();
+    const found = findThemeColor(current.files);
+    projectThemeColor = found ? found.color : '';
+  } catch (e) {
+    projectThemeColor = '';
+  }
+  return projectThemeColor;
+}
+
+function recordVisualHistory(label, changes) {
+  const list = (changes || []).filter((c) => c && c.before !== c.after);
+  if (list.length === 0) {
+    return;
+  }
+  visualUndoStack.push({ label, changes: list, at: Date.now() });
+  if (visualUndoStack.length > 20) {
+    visualUndoStack.shift();
+  }
+  visualRedoStack = [];
+}
+
+async function writeVisualChanges(changes, key) {
+  for (const change of changes) {
+    await call('fs.write', { projectId: state.project.id, path: change.path, content: change[key] });
+  }
+}
+
+/** 跨文件可视化修改（主题色/撤销/重做）后，让文件树、编辑器、预览、属性面板同步刷新。 */
+async function refreshAfterVisualHistory() {
+  if (!state.project) {
+    return;
+  }
+  await loadTree();
+  const active = state.activePath;
+  if (active && state.tree.some((item) => !item.isDir && item.path === active)) {
+    state.dirty = false;
+    await openFile(active, true);
+  } else if (active && !state.tree.some((item) => !item.isDir && item.path === active)) {
+    const fallback = state.project.entry && state.tree.some((item) => !item.isDir && item.path === state.project.entry)
+      ? state.project.entry : (state.tree.find((item) => !item.isDir) || {}).path;
+    if (fallback) {
+      await openFile(fallback, true);
+    }
+  }
+  await refreshProjectThemeColor();
+  if (state.activePath && PROPERTY_SOURCE_PATHS.test(state.activePath)) {
+    const src = getValue();
+    const info = annotateHtml(src);
+    const mark = state.selectedId ? info.byId.get(state.selectedId) : null;
+    if (mark) {
+      state.propContext = { source: 'preview', path: state.activePath, id: mark.id };
+      renderPropsPanel($('props-body'), mark, src,
+        state.activePath === previewSourcePath() ? getPreviewElement(mark.id) : null,
+        onDesignEdit, visualThemeContext());
+      $('props-tag').textContent = '<' + mark.tag + '>';
+    } else {
+      clearPropsPanel();
+    }
+  } else {
+    clearPropsPanel();
+  }
+  await refreshPreview();
+  scheduleDomRefresh();
+  saveSessionNow();
+}
+
+async function applyVisualHistoryUndoRedo(from, to) {
+  if (!state.project) {
+    return;
+  }
+  const item = from.pop();
+  if (!item) {
+    toast('没有可撤销或重做的可视化修改');
+    return;
+  }
+  try {
+    if (state.dirty) {
+      await doSave();
+    }
+    const isUndo = from === visualUndoStack;
+    await writeVisualChanges(item.changes, isUndo ? 'before' : 'after');
+    to.push(item);
+    await refreshAfterVisualHistory();
+    toast((isUndo ? '已撤销：' : '已重做：') + item.label);
+  } catch (e) {
+    from.push(item);
+    log('error', '可视化撤销/重做失败：' + e.message);
+    toast('撤销/重做失败：' + friendlyError(e));
+  }
+}
+
+async function undoVisualEdit() {
+  await applyVisualHistoryUndoRedo(visualUndoStack, visualRedoStack);
+}
+
+async function redoVisualEdit() {
+  await applyVisualHistoryUndoRedo(visualRedoStack, visualUndoStack);
+}
+
+/**
+ * 整页更换主色：在当前 CSS/HTML 中把所有精确匹配 projectThemeColor 的字面量替换为新颜色。
+ * 这是一次可视化修改，可点属性面板的「撤销」整体还原。
+ */
+async function applyProjectThemeColor(newColor) {
+  if (!state.project) {
+    return;
+  }
+  if (state.dirty) {
+    await doSave();
+  }
+  await loadTree();
+  const current = await readProjectTextFilesForSync();
+  if (!projectThemeColor) {
+    await refreshProjectThemeColor();
+  }
+  if (!projectThemeColor) {
+    toast('没有识别到可替换的主色；可以在下方给选中元素单独换色');
+    return;
+  }
+  const oldColor = projectThemeColor;
+  const result = replaceColorInFiles(current.files, oldColor, newColor);
+  if (result.changes.length === 0) {
+    toast('没有找到可替换的主色，可能页面使用了渐变或固定图片');
+    return;
+  }
+  try {
+    await writeVisualChanges(result.changes, 'after');
+    projectThemeColor = newColor;
+    recordVisualHistory('更换项目主色 ' + oldColor + ' → ' + newColor, result.changes);
+    await refreshAfterVisualHistory();
+    toast('已把项目主色 ' + oldColor + ' 换成 ' + newColor + '，可按撤销还原');
+    completeGuideStep('color');
+  } catch (e) {
+    log('error', '更换主色失败：' + e.message);
+    toast('更换主色失败：' + friendlyError(e));
+  }
+}
+
+async function pickImageForSelected() {
+  if (!state.project || !state.selectedId) {
+    toast('请先在预览里选中一张图片');
+    return;
+  }
+  try {
+    if (state.dirty) {
+      await doSave();
+    }
+    const task = await runZipTask('image.importStart', { projectId: state.project.id });
+    const result = task && task.data ? task.data : null;
+    if (!result || !result.path) {
+      throw new Error('没有拿到图片文件');
+    }
+    await loadTree();
+    await onDesignEdit({ type: 'attr', key: 'src', value: result.path });
+    completeGuideStep('image');
+  } catch (e) {
+    const message = friendlyError(e);
+    if (message === '已取消选择。' || /取消/.test(message)) {
+      toast('已取消选择图片');
+      return;
+    }
+    log('error', '选择图片失败：' + e.message);
+    toast('选择图片失败：' + message);
+  }
+}
 
 function clearPropsPanel(message) {
   $('props-tag').textContent = '未选中';
-  renderPropsPanel($('props-body'), null, '', null, onDesignEdit);
+  renderPropsPanel($('props-body'), null, '', null, onDesignEdit, visualThemeContext());
   const hint = $('props-body').querySelector('.empty-hint');
   if (hint && message) {
     hint.textContent = message;
@@ -2323,12 +3008,31 @@ function onPreviewSelect(id) {
   openPreviewIfNeeded().then(() => {
     revealOffset(state.entryHtml, mark.start, mark.tagEnd);
     const element = getPreviewElement(id);
-    renderPropsPanel($('props-body'), mark, state.entryHtml, element, onDesignEdit);
+    renderPropsPanel($('props-body'), mark, state.entryHtml, element, onDesignEdit, visualThemeContext());
     $('props-tag').textContent = '<' + mark.tag + '>';
     if (window.matchMedia('(max-width: 839px)').matches) {
       $('props-panel').classList.add('open');
     }
   });
+}
+
+/** 预览里双击改字或属性面板「直接在预览里改字」保存后的回调。 */
+async function onPreviewInlineText(id, text) {
+  if (!state.project || typeof text !== 'string') {
+    return;
+  }
+  const path = previewSourcePath();
+  if (!path) {
+    return;
+  }
+  const info = annotateHtml(state.entryHtml || '');
+  const mark = info.byId.get(id);
+  if (!mark) {
+    return;
+  }
+  state.selectedId = id;
+  state.propContext = { source: 'preview', path, id };
+  await onDesignEdit({ type: 'text', value: text });
 }
 
 const PROPERTY_SOURCE_PATHS = /\.html?$/i;
@@ -2523,7 +3227,7 @@ function syncPropsFromCode() {
   state.selectedId = best.id;
   state.propContext = { source: 'code', path: state.activePath, id: best.id };
   const el = state.activePath === previewSourcePath() ? getPreviewElement(best.id) : null;
-  renderPropsPanel($('props-body'), best, src, el, onDesignEdit);
+  renderPropsPanel($('props-body'), best, src, el, onDesignEdit, visualThemeContext());
   $('props-tag').textContent = '<' + best.tag + '>';
 }
 
@@ -2566,7 +3270,7 @@ function refreshPropsAfterEdit() {
     return;
   }
   const el = path === previewSourcePath() ? getPreviewElement(mark.id) : null;
-  renderPropsPanel($('props-body'), mark, src, el, onDesignEdit);
+  renderPropsPanel($('props-body'), mark, src, el, onDesignEdit, visualThemeContext());
   $('props-tag').textContent = '<' + mark.tag + '>';
   if (el) {
     selectById(mark.id);
@@ -2574,13 +3278,42 @@ function refreshPropsAfterEdit() {
 }
 
 async function onDesignEdit(edit) {
-  if (!state.project || !state.selectedId) {
+  if (!state.project) {
+    return;
+  }
+  if (edit.type === 'undoVisual') {
+    await undoVisualEdit();
+    return;
+  }
+  if (edit.type === 'redoVisual') {
+    await redoVisualEdit();
+    return;
+  }
+  if (edit.type === 'themeColor') {
+    await applyProjectThemeColor(edit.value);
+    return;
+  }
+  if (edit.type === 'pickImage') {
+    await pickImageForSelected();
+    return;
+  }
+  if (!state.selectedId) {
     return;
   }
   const ctx = state.propContext;
   const path = ctx && ctx.path ? ctx.path : previewSourcePath();
   if (state.activePath !== path) {
     await openFile(path);
+  }
+  if (edit.type === 'inlineEdit') {
+    if (!state.designMode) {
+      toast('请先切到「拆分」或「实时视图」，再在预览里直接改字');
+      return;
+    }
+    if (!beginInlineEdit(state.selectedId)) {
+      toast('这个元素还包含其他标签，请点选里面的文字，或在这里修改文字内容');
+    }
+    return;
   }
   const src = getValue();
   const info = annotateHtml(src);
@@ -2615,7 +3348,7 @@ async function onDesignEdit(edit) {
       next = replaced;
     }
   } catch (e) {
-    toast('修改失败：' + e.message);
+    toast('修改失败：' + friendlyError(e));
     return;
   }
   if (next === src) {
@@ -2633,8 +3366,13 @@ async function onDesignEdit(edit) {
   if (path === previewSourcePath()) {
     await refreshPreview();
   }
+  const labels = { text: '修改文字', style: '修改样式', attr: '修改属性', tag: '修改标签', clearStyle: '清除内联样式' };
+  recordVisualHistory(labels[edit.type] || '修改页面', [{ path, before: src, after: next }]);
   refreshPropsAfterEdit();
   scheduleDomRefresh();
+  if (edit.type === 'text') {
+    completeGuideStep('text');
+  }
 }
 
 /* ---------------- 设备预览 ---------------- */
@@ -4640,7 +5378,7 @@ async function selectElementFromDom(id) {
   state.propContext = { source: 'code', path, id };
   revealOffset(src, mark.start, mark.tagEnd);
   const el = path === previewSourcePath() ? getPreviewElement(id) : null;
-  renderPropsPanel($('props-body'), mark, src, el, onDesignEdit);
+  renderPropsPanel($('props-body'), mark, src, el, onDesignEdit, visualThemeContext());
   $('props-tag').textContent = '<' + mark.tag + '>';
   if (el) {
     selectById(id);
@@ -4681,7 +5419,7 @@ function toggleTheme() {
   applyTheme(state.theme === 'dark' ? 'light' : 'dark');
 }
 
-async function exportZip() {
+async function doExportZip() {
   if (!state.project) {
     toast('请先打开项目');
     return;
@@ -4692,12 +5430,13 @@ async function exportZip() {
     }
     await runZipTask('zip.exportStart', { projectId: state.project.id });
     toast('已导出 zip');
+    completeGuideStep('export');
   } catch (e) {
-    toast('导出失败：' + e.message);
+    toast('导出失败：' + friendlyError(e));
   }
 }
 
-async function exportZipToOutput() {
+async function doExportZipToOutput() {
   if (!state.project) {
     toast('请先打开项目');
     return;
@@ -4708,8 +5447,150 @@ async function exportZipToOutput() {
     }
     const task = await runZipTask('zip.exportStart', { projectId: state.project.id, toOutput: true });
     toast('已导出到成品文件夹：' + (task && task.message ? task.message : ''), 2200);
+    completeGuideStep('export');
   } catch (e) {
-    toast('导出失败：' + e.message);
+    toast('导出失败：' + friendlyError(e));
+  }
+}
+
+async function buildCurrentExportCheck() {
+  if (!state.project) {
+    return null;
+  }
+  if (state.dirty) {
+    await doSave();
+  }
+  await loadTree();
+  const current = await readProjectTextFilesForSync();
+  return buildExportCheck({
+    entry: state.project.entry,
+    files: current.files,
+    tree: state.tree
+  });
+}
+
+function appendCheckItem(host, level, title, detail) {
+  const card = document.createElement('div');
+  card.className = 'export-check-item ' + level;
+  const icon = document.createElement('div');
+  icon.className = 'export-check-icon';
+  icon.textContent = level === 'error' ? '✕' : (level === 'warn' ? '!' : '✓');
+  const text = document.createElement('div');
+  text.className = 'export-check-text';
+  const h = document.createElement('div');
+  h.className = 'export-check-item-title';
+  h.textContent = title;
+  const d = document.createElement('div');
+  d.className = 'export-check-item-detail';
+  d.textContent = detail || '';
+  text.appendChild(h);
+  text.appendChild(d);
+  card.appendChild(icon);
+  card.appendChild(text);
+  host.appendChild(card);
+  return card;
+}
+
+function openExportCheckDialog(result, actionLabel, onContinue) {
+  const wrap = document.createElement('div');
+  wrap.className = 'export-check';
+  const banner = document.createElement('div');
+  banner.className = 'export-check-banner ' + (result.errors > 0 ? 'has-error' : (result.warnings > 0 ? 'has-warn' : 'all-ok'));
+  const big = document.createElement('div');
+  big.className = 'export-check-big';
+  big.textContent = result.errors > 0
+    ? ('发现 ' + result.errors + ' 个需要处理的问题')
+    : (result.warnings > 0 ? ('可以导出，有 ' + result.warnings + ' 个提醒') : '检查通过，可以导出');
+  const sub = document.createElement('div');
+  sub.className = 'export-check-sub';
+  sub.textContent = '已检查 ' + result.stats.htmlCount + ' 个 HTML、' + result.stats.cssCount + ' 个 CSS'
+    + ' · ' + result.errors + ' 个错误 · ' + result.warnings + ' 个提醒';
+  banner.appendChild(big);
+  banner.appendChild(sub);
+  wrap.appendChild(banner);
+
+  const stats = document.createElement('div');
+  stats.className = 'export-check-stats';
+  const statList = [
+    ['图片引用', result.stats.imageRefs],
+    ['缺失图片', result.stats.missingImages],
+    ['空链接', result.stats.emptyLinks],
+    ['外部资源', result.stats.externalRefs],
+    ['页面体积', (result.stats.totalBytes / 1024).toFixed(result.stats.totalBytes > 1024 * 1024 ? 0 : 1) + ' KB']
+  ];
+  for (const item of statList) {
+    const box = document.createElement('div');
+    box.className = 'export-check-stat';
+    box.appendChild(document.createElement('strong')).textContent = String(item[1]);
+    box.appendChild(document.createElement('span')).textContent = item[0];
+    stats.appendChild(box);
+  }
+  wrap.appendChild(stats);
+
+  const list = document.createElement('div');
+  list.className = 'export-check-list';
+  if (result.issues.length === 0) {
+    appendCheckItem(list, 'ok', '全部检查通过', '没有发现缺图片、缺失链接目标、空标题或过大的文件。');
+  } else {
+    for (const issue of result.issues) {
+      appendCheckItem(list, issue.level, issue.title, issue.detail);
+    }
+  }
+  wrap.appendChild(list);
+  const note = document.createElement('div');
+  note.className = 'export-check-note';
+  note.textContent = result.errors > 0
+    ? '有错误时仍可「仍然导出」——导出不会丢失文件。但缺图片/缺样式在别人手机上也可能显示不出来，建议先修复；也可以导出后按清单继续改。'
+    : '检查只读取本地项目文件，不上传、不联网。导出会包含当前项目的全部文件；提醒项不影响导出。';
+  wrap.appendChild(note);
+
+  const cancel = button('返回修改');
+  cancel.addEventListener('click', closeModal);
+  const go = button(result.errors > 0 ? '仍然导出' : actionLabel, true);
+  go.addEventListener('click', async () => {
+    go.disabled = true;
+    closeModal();
+    await onContinue();
+  });
+  const dialog = buildModal('导出前检查', wrap, [cancel, go]);
+  showModal(dialog);
+}
+
+async function exportZip() {
+  if (!state.project) {
+    toast('请先打开项目');
+    return;
+  }
+  try {
+    const result = await buildCurrentExportCheck();
+    if (!result) {
+      return;
+    }
+    openExportCheckDialog(result, '导出 zip', async () => {
+      await doExportZip();
+    });
+  } catch (e) {
+    log('error', '导出检查失败：' + e.message);
+    toast('导出检查失败：' + friendlyError(e));
+  }
+}
+
+async function exportZipToOutput() {
+  if (!state.project) {
+    toast('请先打开项目');
+    return;
+  }
+  try {
+    const result = await buildCurrentExportCheck();
+    if (!result) {
+      return;
+    }
+    openExportCheckDialog(result, '导出到成品文件夹', async () => {
+      await doExportZipToOutput();
+    });
+  } catch (e) {
+    log('error', '导出检查失败：' + e.message);
+    toast('导出检查失败：' + friendlyError(e));
   }
 }
 
@@ -5670,8 +6551,12 @@ const MENUS = {
     { label: '系统键盘', action: () => focusEditor() }
   ],
   help: [
+    { label: '新手引导（6 步做出第一页）', action: () => (guideVisible ? closeGuide() : openGuide(true)) },
+    { label: '重新开始新手引导', action: () => resetGuideAndOpen() },
+    { label: '学习记录…', action: () => openLearningRecordDialog() },
+    { sep: true },
     { label: '设置…', action: () => openSettingsDialog() },
-    { label: '关于垒页台WebPro', action: () => toast('垒页台WebPro 1.3.1 · 鸿蒙上的网页设计工作台') },
+    { label: '关于垒页台WebPro', action: () => toast('垒页台WebPro 1.4.0 · 鸿蒙上的网页设计工作台') },
     { label: '隐私政策', action: () => showLegalDocument('privacy') },
     { label: '用户协议', action: () => showLegalDocument('terms') },
     { label: '开源许可', action: () => openLicenseDialog() }
@@ -5990,7 +6875,7 @@ async function openSettingsDialog() {
   aboutRow.className = 'settings-row';
   const aboutText = document.createElement('div');
   aboutText.className = 'settings-text';
-  aboutText.innerHTML = '<div class="settings-name">垒页台WebPro 1.3.1（离线版）</div><div class="settings-hint">鸿蒙上的网页设计工作台 · com.leiyetai.webpro</div>';
+  aboutText.innerHTML = '<div class="settings-name">垒页台WebPro 1.4.0（离线版）</div><div class="settings-hint">鸿蒙上的网页设计工作台 · com.leiyetai.webpro</div>';
   aboutRow.appendChild(aboutText);
   secAbout.appendChild(aboutRow);
 
@@ -6327,7 +7212,7 @@ function setupEvents() {
     if (!state.designMode) {
       clearSelection();
       $('props-tag').textContent = '未选中';
-      renderPropsPanel($('props-body'), null, '', null, onDesignEdit);
+      renderPropsPanel($('props-body'), null, '', null, onDesignEdit, visualThemeContext());
     }
     toast(state.designMode ? '设计模式：开' : '设计模式：关');
   });
@@ -6361,6 +7246,20 @@ function setupEvents() {
     }
   });
   $('btn-close-props').addEventListener('click', () => $('props-panel').classList.remove('open'));
+  const guideToggle = $('btn-guide');
+  if (guideToggle) {
+    guideToggle.addEventListener('click', () => {
+      if (guideVisible) {
+        closeGuide();
+      } else {
+        openGuide(true);
+      }
+    });
+  }
+  const guideClose = $('guide-close');
+  if (guideClose) {
+    guideClose.addEventListener('click', closeGuide);
+  }
   $('btn-open-files').addEventListener('click', openFromFiles);
   $('btn-new-html').addEventListener('click', newHtmlPage);
   $('device-select').addEventListener('change', (e) => {
@@ -6547,6 +7446,14 @@ async function boot() {
     onSelect(id) {
       onPreviewSelect(id);
     },
+    onInlineEdit(id, text) {
+      onPreviewInlineText(id, text);
+    },
+    onInlineEditing(id, active) {
+      if (active) {
+        toast('直接改文字：按 Enter 或点别处保存，Esc 取消', 1600);
+      }
+    },
     onReady(doc) {
       try {
         const h1 = doc.querySelector('h1');
@@ -6582,6 +7489,7 @@ async function boot() {
   }
   applyDevice();
   state.booted = true;
+  setTimeout(maybeShowFirstRunGuide, 900);
   reportNativeModeBar();
   reportNativeShortcutBar();
   log('info', '垒页台WebPro 内核已启动');

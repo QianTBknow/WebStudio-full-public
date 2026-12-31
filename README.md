@@ -1,7 +1,9 @@
 ﻿# 垒页台WebPro —— 鸿蒙上的网页工作台
 
 
-> 更新时间：2026-12-30 · **离线版 1.3.1**（versionCode 1300100）
+> 更新时间：2026-12-31 · **离线版 1.4.0**（versionCode 1400000）
+> 1.4.0：**无代码可视化编辑 + 教学层**。①第 4 项无代码编辑：属性面板新增「简易编辑·不用写代码」——项目主色一键更换（自动识别 CSS 设计令牌/强调色，8 套色板整页替换并保留 rgba 透明度）、文字/背景快速色板、内边距/外边距/圆角/gap 滑杆、图片从设备选择并自动复制到项目 assets/、预览双击或按钮内联改字（纯文本元素，Enter 保存/Esc 取消）、跨文件可视化撤销/重做（20步）；导出前自动检查清单：缺图片/缺样式脚本/链接目标/标题/viewport/占位链接/alt/外部资源/项目体积，问题分级并仍可继续导出。②第 3 项教学层：首次欢迎 + 6 步新手引导（选模板→改文字→换主色→换图片可选→预览→导出），按项目保存进度与学习记录，模板专属小贴士，状态栏「新手引导」与帮助菜单入口，关键错误改为用户可读提示。新增 `palette-core.js`、`export-check-core.js`、`guide-core.js`；原生桥接 `image.importStart`；测试 77/77；2in1 模拟器实测欢迎/引导、内联改字启动、主色替换/撤销/重做、导出前检查通过；权限仍仅 FILE_ACCESS_PERSIST 无 INTERNET。
+>
 > 1.3.1：**低版本系统兼容修复（解决 AGC 安装检测报 old sdk version in device）**——`compatibleSdkVersion` 由 26.0.1 降为 **5.0.0(12)**（minAPIVersion=12），targetSdkVersion 保持 26.0.1；API26 才有的 `uiMaterial` / `ImmersiveMaterial` / `Toggle.systemMaterial` 不再放在字段初始化器里，改为运行时检查 `deviceInfo.sdkApiVersion >= 26` 且 `isImmersiveMaterialSupported()` 后初始化，旧系统代码/拆分/实时视图切换走普通圆角实色胶囊回退，避免启动崩溃；`productModelAlias`（API14+）在低版本返回空串。功能同 1.3.0（原生 ArkTS 模板中心 2.0 + 原生项目版本快照 + 结构化补丁冲突卡片）；测试 73/73；模拟器 API26 安装启动验证通过。旧 1.3.0 产物留档。
 >
 > 1.3.0：**模板中心 2.0（原生 ArkTS）+ 原生项目版本快照**。① 4 套新原创离线响应式模板（个人作品集 portfolio / 个人简历 resume / 产品定价 pricing / 活动邀请页 event），连同 blank、landing 共 6 套；新增原生 ArkUI `TemplateCenter`（分类筛选、搜索、预览图、教学要点、项目命名并创建），模板正文在 rawfile/webide/templates/，目录/教学元数据在 `ets/templates/TemplateCatalog.ets`，`WebStudioService` 直接读取 rawfile 写入项目；Web 新项目对话框和文件菜单可打开。② 原生 ArkTS `ProjectVault` + `SnapshotCenter`：离线保存项目文本文件版本快照（最多20个/项目，8MB上限），原生行级 LCS diff 对比当前、变更文件与增删行预览，一键恢复（写回/删除快照外文本；二进制/依赖目录保持不动）；删除项目/移除外部项目同步清理快照；文件菜单→项目版本快照（原生 ArkTS）打开。③ 离线 Git 补丁应用结果改为结构化卡片：已写回文件列表、冲突文件+原因、处理提示；另含备份提醒。测试 72/72，模拟器实测模板中心/快照对比/恢复；权限仍仅 FILE_ACCESS_PERSIST 无 INTERNET。
