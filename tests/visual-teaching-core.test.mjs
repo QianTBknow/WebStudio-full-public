@@ -140,6 +140,10 @@ test('4+3 教学层接线：简易编辑、图片导入、内联改字、导出�
   assert.ok(css.includes('.guide-layer') && css.includes('.guide-spotlight') && css.includes('.guide-bubble'));
   assert.ok(css.includes('box-shadow: 0 0 0 9999px') && css.includes('prefers-reduced-motion'));
   assert.ok(app.includes("guide-core.js") && app.includes('friendlyError(e)'));
+  assert.ok(html.includes('data-rail="props"') && html.includes('属性面板 Properties'), 'compact phone landscape needs a visible properties entry');
+  assert.ok(app.includes("rail === 'props'") && app.includes('function syncPropsEntryState'), 'rail properties entry should toggle the props drawer and active state');
+  assert.ok(css.includes('.left-rail .rail-btn[data-rail="props"]') && css.includes('body[data-dw="1"][data-land="1"] .left-rail .rail-btn[data-rail="props"]'), 'rail properties button should show in compact landscape');
+  assert.ok(css.includes('body[data-phone-portrait="1"] #topbar .spacer { display: none; }') && css.includes('body[data-phone-portrait="1"] #topbar .tool-btn { white-space: nowrap; }'), 'portrait topbar buttons should not shrink away');
 });
 
 test('空白模板引导：没有文字时插入 h1 进入编辑，没有主题色时点色块创建主题色', () => {

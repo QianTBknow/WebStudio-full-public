@@ -829,6 +829,10 @@ body[data-mode="design"] #editor-pane { display: none; }
 /* ---------- phone ---------- */
 @media (max-width: 599px) {
   #topbar { height: 44px; padding: 0 4px; gap: 4px; }
+  #topbar .spacer { display: none; }
+  #project-name { flex: 1 1 0; min-width: 0; max-width: none; }
+  #topbar .tool-btn, #topbar .icon-btn, #mode-switch { flex: 0 0 auto; }
+  #topbar .tool-btn { white-space: nowrap; }
   .project-name { max-width: 18vw; font-size: 11px; }
   .save-state { display: none; }
   .seg-btn { padding: 3px 6px; font-size: 11px; }
@@ -1836,6 +1840,9 @@ body[data-dw="1"][data-land="1"] #land-left #statusbar > * {
 body[data-dw="1"][data-land="1"] #land-left #statusbar .spacer {
   display: none;
 }
+/* 属性入口：紧凑横屏（直板机横屏）才显示在底部图标栏；更宽的 DW 布局属性面板常驻右侧。 */
+.left-rail .rail-btn[data-rail="props"] { display: none; }
+body[data-dw="1"][data-land="1"] .left-rail .rail-btn[data-rail="props"] { display: flex; }
 /* 左侧图标栏移到代码区下方，横向排列。 */
 body[data-dw="1"][data-land="1"] .left-rail .rail-btn {
   flex: 1 1 0;
@@ -1881,6 +1888,12 @@ body[data-dw="1"][data-land="1"] .css-modal-sheet {
 
 /* 平板/阔折叠内屏等宽内屏设备竖屏：复用直板机竖屏界面（不依赖 599px 媒体查询）。 */
 body[data-phone-portrait="1"] #topbar { height: 44px; padding: 0 4px; gap: 4px; }
+body[data-phone-portrait="1"] #topbar .spacer { display: none; }
+body[data-phone-portrait="1"] #project-name { flex: 1 1 0; min-width: 0; max-width: none; }
+body[data-phone-portrait="1"] #topbar .tool-btn,
+body[data-phone-portrait="1"] #topbar .icon-btn,
+body[data-phone-portrait="1"] #mode-switch { flex: 0 0 auto; }
+body[data-phone-portrait="1"] #topbar .tool-btn { white-space: nowrap; }
 body[data-phone-portrait="1"] .project-name { max-width: 18vw; font-size: 11px; }
 body[data-phone-portrait="1"] .save-state { display: none; }
 body[data-phone-portrait="1"] .seg-btn { padding: 3px 6px; font-size: 11px; }

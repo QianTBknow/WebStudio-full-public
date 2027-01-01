@@ -3064,7 +3064,7 @@ async function insertGuideHeadingAndStartEdit() {
       }
       toast('已插入 h1 标题，绿色框里的字可以直接改，按回车保存', 2600);
     } else {
-      toast('已插入 h1 标题并选中，请在右侧属性面板里修改文字', 2200);
+      toast('已插入 h1 标题并选中，请在「属性」面板里修改文字', 2200);
     }
     renderGuidePanel();
   } catch (e) {
@@ -4279,6 +4279,14 @@ function toggleDrawer(id) {
   if (node) {
     node.classList.toggle('open');
   }
+}
+
+function syncPropsEntryState() {
+  const panel = $('props-panel');
+  const open = !!(panel && panel.classList.contains('open'));
+  document.querySelectorAll('.rail-btn[data-rail="props"], #btn-props').forEach((btn) => {
+    btn.classList.toggle('active', open);
+  });
 }
 
 function closeDrawers() {
@@ -7100,7 +7108,7 @@ const MENUS = {
     { label: '学习记录…', action: () => openLearningRecordDialog() },
     { sep: true },
     { label: '设置…', action: () => openSettingsDialog() },
-    { label: '关于垒页台WebPro', action: () => toast('垒页台WebPro 1.4.2 · 鸿蒙上的网页设计工作台') },
+    { label: '关于垒页台WebPro', action: () => toast('垒页台WebPro 1.4.3 · 鸿蒙上的网页设计工作台') },
     { label: '隐私政策', action: () => showLegalDocument('privacy') },
     { label: '用户协议', action: () => showLegalDocument('terms') },
     { label: '开源许可', action: () => openLicenseDialog() }
@@ -7419,7 +7427,7 @@ async function openSettingsDialog() {
   aboutRow.className = 'settings-row';
   const aboutText = document.createElement('div');
   aboutText.className = 'settings-text';
-  aboutText.innerHTML = '<div class="settings-name">垒页台WebPro 1.4.2（离线版）</div><div class="settings-hint">鸿蒙上的网页设计工作台 · com.leiyetai.webpro</div>';
+  aboutText.innerHTML = '<div class="settings-name">垒页台WebPro 1.4.3（离线版）</div><div class="settings-hint">鸿蒙上的网页设计工作台 · com.leiyetai.webpro</div>';
   aboutRow.appendChild(aboutText);
   secAbout.appendChild(aboutRow);
 
@@ -7662,7 +7670,19 @@ function setupEvents() {
   document.querySelectorAll('.rail-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       const rail = btn.getAttribute('data-rail');
-      if (rail === 'files' || rail === 'css' || rail === 'dom' || rail === 'snippets' || rail === 'components') {
+      if (rail === 'props') {
+        const panel = $('props-panel');
+        if (panel) {
+          const opening = !panel.classList.contains('open');
+          panel.classList.toggle('open', opening);
+          if (opening) {
+            const sidebar = $('sidebar');
+            if (sidebar) {
+              sidebar.classList.remove('open');
+            }
+          }
+        }
+      } else if (rail === 'files' || rail === 'css' || rail === 'dom' || rail === 'snippets' || rail === 'components') {
         windowPanel(rail);
       } else if (rail === 'console') {
         const drawer = $('console-drawer');
@@ -7790,6 +7810,10 @@ function setupEvents() {
     }
   });
   $('btn-close-props').addEventListener('click', () => $('props-panel').classList.remove('open'));
+  if ($('props-panel') && typeof MutationObserver !== 'undefined') {
+    new MutationObserver(syncPropsEntryState).observe($('props-panel'), { attributes: true, attributeFilter: ['class'] });
+  }
+  syncPropsEntryState();
   const guideToggle = $('btn-guide');
   if (guideToggle) {
     guideToggle.addEventListener('click', () => {
