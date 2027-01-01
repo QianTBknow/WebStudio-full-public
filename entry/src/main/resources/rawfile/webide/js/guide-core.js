@@ -45,7 +45,7 @@ export const GUIDE_STEPS = [
 export const TEMPLATE_GUIDES = {
   blank: {
     name: '空白页面',
-    tip: '从一张白纸开始：先在属性面板把一段文字的格式改成 h1 做标题，再换一个主题色。',
+    tip: '从一张白纸开始：点引导里的「插入 h1 标题并开始改字」，直接输入标题；再去属性面板点一个色块，把它设成整页主题色。',
     suggestedSelectors: ['h1', 'p', 'body']
   },
   landing: {

@@ -429,7 +429,7 @@ export class WebStudioService {
     const info: AppInfo = {
       filesDir: ctx.filesDir,
       cacheDir: ctx.cacheDir,
-    version: '1.4.1',
+    version: '1.4.2',
       canPickFolder: canIUse('SystemCapability.FileManagement.UserFileService.FolderSelection')
     };
     return info;

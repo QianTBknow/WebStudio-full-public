@@ -606,7 +606,7 @@ test('原子保存：同目录临时文件 + fsync + rename，失败时安全回
   assert.ok(svc.includes('fs.unlinkSync(tempPath)'));
   assert.ok(svc.includes("name.startsWith('.ws-save-')"));
   assert.ok(svc.includes('fs.fsyncSync(file.fd)'));
-  assert.ok(svc.includes("version: '1.4.1'"));
+  assert.ok(svc.includes("version: '1.4.2'"));
 });
 
 test('基础语法检查：HTML 标签/注释、CSS 花括号、普通 JS 语法与跳过范围', () => {

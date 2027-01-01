@@ -116,28 +116,26 @@ function renderQuickHeader(container, themeContext, onEdit) {
     chip.appendChild(document.createTextNode(ctx.primary));
     titleRow.appendChild(chip);
   } else {
-    titleRow.appendChild(el('span', 'ws-muted-small', '未识别到可换的主色'));
+    titleRow.appendChild(el('span', 'ws-muted-small', '还没有主题色'));
   }
   themeBox.appendChild(titleRow);
-  if (ctx.primary) {
-    const row = el('div', 'ws-swatches');
-    for (const p of PALETTE_PRESETS) {
-      const b = el('button', 'ws-swatch ws-swatch-lg');
-      b.type = 'button';
-      b.style.backgroundColor = p.color;
-      b.title = '整页换成：' + p.name + ' ' + p.color;
-      b.setAttribute('aria-label', '整页换成' + p.name);
-      if (p.color.toLowerCase() === ctx.primary.toLowerCase()) {
-        b.classList.add('active');
-      }
-      b.addEventListener('click', () => onEdit({ type: 'themeColor', value: p.color }));
-      row.appendChild(b);
+  const row = el('div', 'ws-swatches');
+  for (const p of PALETTE_PRESETS) {
+    const b = el('button', 'ws-swatch ws-swatch-lg');
+    b.type = 'button';
+    b.style.backgroundColor = p.color;
+    b.title = (ctx.primary ? '整页换成：' : '把标题设为主题色：') + p.name + ' ' + p.color;
+    b.setAttribute('aria-label', (ctx.primary ? '整页换成' : '设为主题色') + p.name);
+    if (ctx.primary && p.color.toLowerCase() === ctx.primary.toLowerCase()) {
+      b.classList.add('active');
     }
-    themeBox.appendChild(row);
-    themeBox.appendChild(el('div', 'ws-help-small', '点色块，整页用到这个主色的标题、按钮、边框会一起换；黑白灰不受影响。'));
-  } else {
-    themeBox.appendChild(el('div', 'ws-help-small', '页面没有明显的强调色。选中元素后，在下方「快速换色」里给文字或背景换颜色。'));
+    b.addEventListener('click', () => onEdit({ type: 'themeColor', value: p.color }));
+    row.appendChild(b);
   }
+  themeBox.appendChild(row);
+  themeBox.appendChild(el('div', 'ws-help-small', ctx.primary
+    ? '点色块，整页用到这个主色的标题、按钮、边框会一起换；黑白灰不受影响。'
+    : '这个页面还没有主题色。点一个色块，会把标题设成这个主题色，之后还能整页一起换。'));
   container.appendChild(themeBox);
   const divider = el('div', 'ws-divider');
   container.appendChild(divider);

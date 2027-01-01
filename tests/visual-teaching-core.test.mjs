@@ -141,3 +141,40 @@ test('4+3 教学层接线：简易编辑、图片导入、内联改字、导出�
   assert.ok(css.includes('box-shadow: 0 0 0 9999px') && css.includes('prefers-reduced-motion'));
   assert.ok(app.includes("guide-core.js") && app.includes('friendlyError(e)'));
 });
+
+test('空白模板引导：没有文字时插入 h1 进入编辑，没有主题色时点色块创建主题色', () => {
+  const blank = readFileSync(new URL('templates/blank/index.html', web), 'utf8');
+  const app = readFileSync(new URL('js/app.js', web), 'utf8');
+  const props = readFileSync(new URL('js/props.js', web), 'utf8');
+  assert.ok(/<body[^>]*>\s*<\/body>/i.test(blank), 'blank template should start with an empty body');
+  assert.ok(!/<body[^>]*>[\s\S]*<(h1|p|button|a)\b/i.test(blank), 'blank template has no editable elements');
+  for (const needle of [
+    'function findGuideHeadingElement',
+    'function insertGuideHeadingAndStartEdit',
+    'function applyStarterThemeColor',
+    "guideTitleText = '先加一个标题（h1）'",
+    "guideActionText = '✎ 插入 h1 标题并开始改字'",
+    'await insertGuideHeadingAndStartEdit();',
+    'applyDiffEdit(src, next)',
+    'recordVisualHistory(\'插入示例标题和正文\'',
+    'await applyStarterThemeColor(newColor);',
+    'setStyle(src, mark, { color: newColor })',
+    'recordVisualHistory(\'创建主题色 \' + newColor',
+    "completeGuideStep('color');"
+  ]) {
+    assert.ok(app.includes(needle), 'app.js missing blank-page handling: ' + needle);
+  }
+  assert.ok(!app.includes('这个页面没有可修改的标题或正文，可以换一个模板'));
+  assert.ok(!app.includes('页面没有明显的强调色；可以直接点属性面板里的文字色/背景色'));
+  assert.ok(!app.includes("toast('没有识别到可替换的主色；可以在下方给选中元素单独换色')"));
+  assert.ok(props.includes("'还没有主题色'"));
+  assert.ok(props.includes("'这个页面还没有主题色。点一个色块，会把标题设成这个主题色，之后还能整页一起换。'"));
+  assert.ok(props.includes("ctx.primary ? '整页换成：' : '把标题设为主题色：'"));
+  assert.ok(props.includes("ctx.primary ? '整页换成' : '设为主题色'"));
+  assert.ok(TEMPLATE_GUIDES.blank.tip.includes('插入 h1 标题并开始改字'));
+  for (const p of PALETTE_PRESETS) {
+    const filled = blank.replace('</body>', '<h1 style="color:' + p.color + '">在这里写下标题</h1></body>');
+    const found = findThemeColor([{ path: 'index.html', content: filled }]);
+    assert.equal(found && found.color, p.color.toLowerCase(), 'starter color should become the detected theme: ' + p.name);
+  }
+});

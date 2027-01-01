@@ -2731,10 +2731,24 @@ function renderGuidePanel() {
   }
   const step = GUIDE_STEPS.find((s) => s.id === current) || GUIDE_STEPS[0];
   const hasImage = step.id !== 'image' || !!findGuideImageElement();
+  const hasText = step.id !== 'text' || !!findGuideTextElement();
+  const hasTheme = step.id !== 'color' || !!projectThemeColor;
+  let guideTitleText = step.title;
+  let guideDescText = step.desc;
+  let guideActionText = step.action;
+  if (step.id === 'text' && !hasText) {
+    guideTitleText = '先加一个标题（h1）';
+    guideDescText = '这张白纸还没有文字。点下面的按钮，我先帮你插入一个 h1 大标题和一小段正文，插入后你直接改字就行。';
+    guideActionText = '✎ 插入 h1 标题并开始改字';
+  } else if (step.id === 'color' && !hasTheme) {
+    guideTitleText = '选一个主题色';
+    guideDescText = '这个页面还没有主题色。点发光区域里任意一个色块，它会立刻成为整页的主题色，之后可以随时整页更换。';
+    guideActionText = '把颜色区域显示出来';
+  }
   body.appendChild(buildGuideDemo(step.id));
   const title = document.createElement('div');
   title.className = 'guide-title';
-  title.textContent = step.title;
+  title.textContent = guideTitleText;
   if (step.optional) {
     const badge = document.createElement('span');
     badge.className = 'guide-optional';
@@ -2744,11 +2758,9 @@ function renderGuidePanel() {
   body.appendChild(title);
   const desc = document.createElement('div');
   desc.className = 'guide-copy';
-  if (step.id === 'image' && !hasImage) {
-    desc.textContent = '这个模板里没有图片元素，所以可以跳过这一步。以后想换图片，可以在空白模板里插入图片再试。';
-  } else {
-    desc.textContent = step.desc;
-  }
+  desc.textContent = step.id === 'image' && !hasImage
+    ? '这个模板里没有图片元素，所以可以跳过这一步。以后想换图片，可以在空白模板里插入图片再试。'
+    : guideDescText;
   body.appendChild(desc);
 
   const actions = document.createElement('div');
@@ -2760,7 +2772,7 @@ function renderGuidePanel() {
     primary.textContent = '跳过，下一步';
     primary.addEventListener('click', () => skipGuideOptional('image'));
   } else {
-    primary.textContent = step.action;
+    primary.textContent = guideActionText;
     primary.addEventListener('click', () => runGuideAction(step.id));
   }
   actions.appendChild(primary);
@@ -2977,6 +2989,90 @@ function findGuideImageElement() {
   return null;
 }
 
+function findGuideHeadingElement() {
+  const src = state.entryHtml || '';
+  for (const tag of ['h1', 'h2', 'h3', 'h4']) {
+    for (const mark of state.marks) {
+      if (mark.tag === tag && !hasChildTags(src, mark) && getText(src, mark).trim().length >= 2) {
+        return mark;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * 空白模板没有可编辑文字时，帮用户插入一个带样式示例的 h1 和一段正文，
+ * 随后选中 h1 并直接进入内联编辑。插入本身可撤销。
+ */
+async function insertGuideHeadingAndStartEdit() {
+  if (!state.project) {
+    return;
+  }
+  try {
+    if (state.dirty) {
+      await doSave();
+    }
+    if (state.activePath !== previewSourcePath()) {
+      await openPreviewIfNeeded();
+    }
+    ensureDesignEditingOn();
+    const src = getValue();
+    const bodyOpen = /<body[^>]*>/i.exec(src);
+    if (!bodyOpen) {
+      toast('当前页面没有 <body> 标签，请在源码里先补全页面结构');
+      return;
+    }
+    if (!findGuideHeadingElement()) {
+      const block = '\n  <h1 style="font-size: 40px; line-height: 1.2; margin: 24px 0 12px;">在这里写下标题</h1>'
+        + '\n  <p style="font-size: 16px; line-height: 1.7; margin: 0 0 16px;">这是你的第一段文字，点一下就能修改。</p>\n';
+      const at = bodyOpen.index + bodyOpen[0].length;
+      const next = src.slice(0, at) + block + src.slice(at);
+      const path = previewSourcePath();
+      applyDiffEdit(src, next);
+      state.entryHtml = next;
+      markDirty(true);
+      setSaveState();
+      clearTimeout(saveTimer);
+      saveTimer = null;
+      await doSave(true);
+      recordVisualHistory('插入示例标题和正文', [{ path, before: src, after: next }]);
+      await refreshPreview();
+      scheduleDomRefresh();
+      await new Promise((resolve) => setTimeout(resolve, 450));
+    }
+    const candidate = findGuideHeadingElement() || findGuideTextElement();
+    if (!candidate) {
+      toast('标题已插入，但还没找到可编辑的文字，请点预览里的标题再试一次');
+      return;
+    }
+    guidePreparedStep = 'text@' + state.project.id;
+    onPreviewSelect(candidate.id);
+    await new Promise((resolve) => setTimeout(resolve, 620));
+    if (!guideVisible || !guideState || nextIncompleteStep(guideState) !== 'text' || state.selectedId !== candidate.id) {
+      return;
+    }
+    const ok = beginInlineEdit(candidate.id);
+    if (ok) {
+      try {
+        const el = getPreviewElement(candidate.id);
+        if (el) {
+          el.scrollIntoView({ block: 'center', inline: 'center' });
+        }
+      } catch (e) {
+        /* ignore */
+      }
+      toast('已插入 h1 标题，绿色框里的字可以直接改，按回车保存', 2600);
+    } else {
+      toast('已插入 h1 标题并选中，请在右侧属性面板里修改文字', 2200);
+    }
+    renderGuidePanel();
+  } catch (e) {
+    log('error', '插入标题失败：' + e.message);
+    toast('插入标题失败：' + friendlyError(e));
+  }
+}
+
 function ensureDesignEditingOn() {
   setMode('split');
   if (!state.designMode) {
@@ -3005,20 +3101,18 @@ async function runGuideAction(stepId) {
   try {
     if (stepId === 'text') {
       if (!findGuideTextElement()) {
-        toast('这个页面没有可修改的标题或正文，可以换一个模板');
+        await insertGuideHeadingAndStartEdit();
         return;
       }
       guidePreparedStep = 'text@' + state.project.id;
       await prepareGuideStep('text', true);
     } else if (stepId === 'color') {
-      if (!projectThemeColor) {
-        await refreshProjectThemeColor();
-      }
-      if (!projectThemeColor) {
-        toast('页面没有明显的强调色；可以直接点属性面板里的文字色/背景色');
-        return;
-      }
+      await refreshProjectThemeColor();
+      guidePreparedStep = 'color@' + state.project.id;
       await prepareGuideStep('color', true);
+      if (guideVisible) {
+        renderGuidePanel();
+      }
     } else if (stepId === 'image') {
       if (!findGuideImageElement()) {
         toast('这个模板没有图片元素，可以跳过这一步');
@@ -3295,6 +3389,81 @@ async function redoVisualEdit() {
 }
 
 /**
+ * 空白页/无主色页面的起始主题色：给第一个标题写入颜色并记为项目主色。
+ * 页面只有这一处颜色时，findThemeColor 会把它识别为主色；之后即可整页替换。
+ */
+async function applyStarterThemeColor(newColor) {
+  if (!state.project) {
+    return;
+  }
+  try {
+    if (state.dirty) {
+      await doSave();
+    }
+    if (state.activePath !== previewSourcePath()) {
+      await openPreviewIfNeeded();
+    }
+    ensureDesignEditingOn();
+    let src = getValue();
+    let info = annotateHtml(src);
+    let mark = null;
+    for (const tag of ['h1', 'h2', 'h3', 'h4']) {
+      mark = info.marks.find((m) => m.tag === tag && !hasChildTags(src, m) && getText(src, m).trim().length >= 2) || null;
+      if (mark) {
+        break;
+      }
+    }
+    if (!mark) {
+      const fallback = findGuideTextElement();
+      if (fallback) {
+        mark = info.byId.get(fallback.id) || fallback;
+      }
+    }
+    if (!mark) {
+      await insertGuideHeadingAndStartEdit();
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      src = getValue();
+      info = annotateHtml(src);
+      for (const tag of ['h1', 'h2', 'h3', 'h4']) {
+        mark = info.marks.find((m) => m.tag === tag && !hasChildTags(src, m) && getText(src, m).trim().length >= 2) || null;
+        if (mark) {
+          break;
+        }
+      }
+      if (!mark) {
+        toast('还没有可以设颜色的标题，请先点「插入 h1 标题并开始改字」');
+        return;
+      }
+    }
+    const path = previewSourcePath();
+    const next = setStyle(src, mark, { color: newColor });
+    if (next === src) {
+      projectThemeColor = newColor;
+      completeGuideStep('color');
+      toast('标题已经是这个颜色，可以再点其它色块整页更换');
+      return;
+    }
+    applyDiffEdit(src, next);
+    state.entryHtml = next;
+    markDirty(true);
+    setSaveState();
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    await doSave(true);
+    recordVisualHistory('创建主题色 ' + newColor, [{ path, before: src, after: next }]);
+    projectThemeColor = newColor;
+    state.selectedId = mark.id;
+    state.propContext = { source: 'preview', path, id: mark.id };
+    await refreshAfterVisualHistory();
+    completeGuideStep('color');
+    toast('已把标题设成主题色 ' + newColor + '，之后点色块可整页换，可按撤销还原', 2400);
+  } catch (e) {
+    log('error', '创建主题色失败：' + e.message);
+    toast('创建主题色失败：' + friendlyError(e));
+  }
+}
+
+/**
  * 整页更换主色：在当前 CSS/HTML 中把所有精确匹配 projectThemeColor 的字面量替换为新颜色。
  * 这是一次可视化修改，可点属性面板的「撤销」整体还原。
  */
@@ -3311,7 +3480,7 @@ async function applyProjectThemeColor(newColor) {
     await refreshProjectThemeColor();
   }
   if (!projectThemeColor) {
-    toast('没有识别到可替换的主色；可以在下方给选中元素单独换色');
+    await applyStarterThemeColor(newColor);
     return;
   }
   const oldColor = projectThemeColor;
@@ -6931,7 +7100,7 @@ const MENUS = {
     { label: '学习记录…', action: () => openLearningRecordDialog() },
     { sep: true },
     { label: '设置…', action: () => openSettingsDialog() },
-    { label: '关于垒页台WebPro', action: () => toast('垒页台WebPro 1.4.1 · 鸿蒙上的网页设计工作台') },
+    { label: '关于垒页台WebPro', action: () => toast('垒页台WebPro 1.4.2 · 鸿蒙上的网页设计工作台') },
     { label: '隐私政策', action: () => showLegalDocument('privacy') },
     { label: '用户协议', action: () => showLegalDocument('terms') },
     { label: '开源许可', action: () => openLicenseDialog() }
@@ -7250,7 +7419,7 @@ async function openSettingsDialog() {
   aboutRow.className = 'settings-row';
   const aboutText = document.createElement('div');
   aboutText.className = 'settings-text';
-  aboutText.innerHTML = '<div class="settings-name">垒页台WebPro 1.4.1（离线版）</div><div class="settings-hint">鸿蒙上的网页设计工作台 · com.leiyetai.webpro</div>';
+  aboutText.innerHTML = '<div class="settings-name">垒页台WebPro 1.4.2（离线版）</div><div class="settings-hint">鸿蒙上的网页设计工作台 · com.leiyetai.webpro</div>';
   aboutRow.appendChild(aboutText);
   secAbout.appendChild(aboutRow);
 
